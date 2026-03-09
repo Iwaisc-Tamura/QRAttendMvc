@@ -113,9 +113,7 @@ namespace QRAttendMvc.Controllers
 
             // primeOffice は Viewの includeSecond からも生成
             // includeSecond は "true"/"on" を想定
-            bool includeSecondChecked =
-                string.Equals(includeSecond, "true", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(includeSecond, "on", StringComparison.OrdinalIgnoreCase);
+            bool includeSecondChecked = IsIncludeSecondChecked(includeSecond);
 
             var spPrimeOffice = !string.IsNullOrWhiteSpace(primeOffice)
                 ? primeOffice
@@ -228,9 +226,7 @@ namespace QRAttendMvc.Controllers
             // ★SPに渡す値はそのまま
             var spFilterCondition = filterKey;
 
-            bool includeSecondChecked =
-                string.Equals(includeSecond, "true", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(includeSecond, "on", StringComparison.OrdinalIgnoreCase);
+            bool includeSecondChecked = IsIncludeSecondChecked(includeSecond);
 
             var spPrimeOffice = !string.IsNullOrWhiteSpace(primeOffice)
                 ? primeOffice
@@ -329,6 +325,16 @@ namespace QRAttendMvc.Controllers
         private static string MapPrimeOfficeToSp(bool includeSecond)
         {
             return includeSecond ? "9" : "1";
+        }
+
+        private static bool IsIncludeSecondChecked(string? includeSecond)
+        {
+            if (string.IsNullOrWhiteSpace(includeSecond)) return false;
+
+            return includeSecond
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(v => string.Equals(v, "true", StringComparison.OrdinalIgnoreCase)
+                       || string.Equals(v, "on", StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

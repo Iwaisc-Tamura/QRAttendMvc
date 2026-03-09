@@ -149,7 +149,7 @@
 
 <body class="event-page">
     <div class="ee-header">
-        <div class="ev-tab @(kind == "IN" ? "ev-mode-in" : "ev-mode-out")">@modeLabel</div>
+        <div class="ev-tab @(kind == "IN" ? "ev-mode-in ee-mode-in" : "ev-mode-out ee-mode-out")">@modeLabel</div>
         <div class="ev-title">@title</div>
     </div>
 
@@ -483,6 +483,14 @@
         if (!logArea) return;
         const prev = logArea.value || "";
         logArea.value = (line + "\n" + prev).trimEnd();
+    }
+
+    function focusQrScanInput() {
+        if (!qrInput || typeof qrInput.focus !== "function") return;
+        try { qrInput.focus(); } catch (e) {}
+        setTimeout(() => {
+            try { qrInput.focus(); } catch (e) {}
+        }, 0);
     }
 
     function setIcon(result) {
@@ -987,6 +995,7 @@
                 appendLog(`ERR ${ex}`);
             } finally {
                 registerButton.disabled = false;
+                focusQrScanInput();
             }
         });
     }

@@ -24,7 +24,7 @@ body.event-page .ee-header .ev-title {
 
 .ev-tab {
   width: 140px;
-  background: #07a6d6;
+  background: #1e88e5;
   color: #fff;
   font-weight: 800;
   font-size: 18pt;
@@ -35,7 +35,7 @@ body.event-page .ee-header .ev-title {
 }
 
     .ev-tab.ev-mode-out {
-        background: #E57C2F !important;
+        background: #f57c00;
     }
 
 .ev-title {

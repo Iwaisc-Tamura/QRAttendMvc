@@ -22,6 +22,15 @@
   }
 }
 
+
+.ee-mode-in {
+    background: #2196f3 !important;
+}
+.ee-mode-out {
+    background: #fb8c00 !important;
+}
+
+
 .pop-animate {
   animation: popFade 160ms ease-out;
 }
