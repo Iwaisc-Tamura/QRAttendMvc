@@ -365,7 +365,6 @@ body.event-page {
     }
 
     body.event-page .ev-message-area {
-        min-height: 56px; /* 2行メッセージ想定。必要なら 48px / 64px に調整 */
         margin-bottom: 4px;
     }
 
@@ -906,8 +905,8 @@ body.index-attende {
         line-height: 1.2;
     }
 
-    body.index-attende .as-hint-right {
-        text-align: right;
+    body.index-attende .as-hint-left {
+        text-align: left;
         font-weight: 700;
         margin-bottom: 2px;
     }
@@ -1253,7 +1252,7 @@ body.index-employee {
     body.index-employee .es-tablewrap {
         margin-top: 2px;
         border: 1px solid #e0e0e0;
-        height: 360px;
+        height: 300px;
         overflow-y: auto;
     }
 
@@ -1609,7 +1608,7 @@ body.index-cooprete {
     body.index-cooprete .es-tablewrap {
         margin-top: 2px;
         border: 1px solid #dcdcdc;
-        height: 420px;
+        height: 350px;
         min-height: 260px;
         overflow-y: auto;
     }

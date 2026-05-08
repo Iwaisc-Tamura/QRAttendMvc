@@ -1013,7 +1013,8 @@ namespace QRAttendMvc.Controllers
                             birthYmd = entry.BirthYmd ?? "",
                             excludeDate = "",
                             entryTime = entry.EntryTime ?? "",
-                            exitTime = entry.ExitTime ?? ""
+                            exitTime = entry.ExitTime ?? "",
+                            reason = entry.ActionCd ?? ""
                         });
                     }
 
@@ -1034,7 +1035,8 @@ namespace QRAttendMvc.Controllers
                         birthYmd = "",
                         excludeDate = "",
                         entryTime = "",
-                        exitTime = ""
+                        exitTime = "",
+                        reason = ""
                     });
                 }
 
@@ -1069,7 +1071,8 @@ namespace QRAttendMvc.Controllers
                 birthYmd = emp.BirthYmd,
                 excludeDate = FormatExcludeDate(emp.RetireYmd),
                 entryTime = entry?.EntryTime ?? "",
-                exitTime = entry?.ExitTime ?? ""
+                exitTime = entry?.ExitTime ?? "",
+                reason = entry?.ActionCd ?? ""
             });
         }
 
@@ -1456,6 +1459,10 @@ namespace QRAttendMvc.Controllers
                     };
                     _db.EntryExitLogs.Add(row);
                 } else {
+                    // 退場登録時は画面の入場記録で常に更新
+                    row.EntryTime = entryTime;
+                    _db.Entry(row).Property(r => r.EntryTime).IsModified = true;
+
                     row.ExitTime = exitTime;
                     _db.Entry(row).Property(r => r.ExitTime).IsModified = true;
 

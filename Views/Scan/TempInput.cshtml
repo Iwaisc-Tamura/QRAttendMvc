@@ -300,8 +300,8 @@
                         <div class="ee-result-left">
                             <div class="ev-label ee-result-label">結果</div>
                             <div class="ee-result-box">
-                                 <img id="resultIcon" class="result-icon" src="/images/Circle.png" alt="結果" style="visibility:hidden" />
-                             </div>
+                                <img id="resultIcon" class="result-icon" src="/images/Circle.png" alt="結果" style="visibility:hidden" />
+                            </div>
                         </div>
                     </div>
                     <div>
@@ -477,6 +477,7 @@
         if (excludeDateEl) excludeDateEl.value = "";
         if (entryRecordEl) entryRecordEl.value = "";
         if (exitRecordEl) exitRecordEl.value = "";
+        if (reasonEl) reasonEl.value = "";
     }
 
     function appendLog(line) {
@@ -869,6 +870,10 @@
                     if (xt && exitRecordEl) {
                         exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
                     }
+                    if (reasonEl) {
+                        const reason = data.reason || "";
+                        reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
+                    }
                 } catch (ex) {}
 
                 const displayName = (data.workerFamilyName || "") + (data.workerFirstName ? (" " + data.workerFirstName) : "") || (data.workerName ?? (data.workerKana ?? ""));
@@ -1079,6 +1084,10 @@
                 const xt = data.exitTime || "";
                 if (et && entryRecordEl) entryRecordEl.value = (et.length >= 4) ? (et.slice(0,2) + ":" + et.slice(2,4)) : et;
                 if (xt && exitRecordEl) exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
+                if (reasonEl) {
+                    const reason = data.reason || "";
+                    reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
+                }
             } catch (ex) {}
 
             const displayName =
