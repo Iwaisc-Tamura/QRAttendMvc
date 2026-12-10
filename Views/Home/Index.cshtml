@@ -32,10 +32,10 @@
                 </div>
             </header>
 
-            <!-- 2段目：左にテストボタン／右にログイン・日付・時刻 -->
+@*             <!-- 2段目：左にテストボタン／右にログイン・日付・時刻 -->
             <section class="home-subbar">
                 
-                <div class="home-sub-left" style="visibility:hidden; ">
+                <div class="home-sub-left" >
                     <form asp-controller="TestUtility"
                           asp-action="UpdateTodayEventDate"
                           method="post"
@@ -59,7 +59,7 @@
                     </button>
 
                 </div>
-
+ *@
                 <!-- ログイン項目（共通） -->
                 <div class="ee-top">
                     @{
@@ -84,6 +84,7 @@
                                 <span class="ev-login-label">時刻</span>
                                 <span class="ev-login-value" id="layoutTime"></span>
                             </div>
+                        @Html.Partial("_NetworkStatus")
                         </div>
                     </div>
                 </div>
@@ -123,6 +124,16 @@
 
     <!-- Bootstrap JS -->
     <script src="~/js/bootstrap/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // 共通ネットワークスクリプト
+        (function () {
+            var s = document.createElement('script');
+            s.src = '/js/network-status.js';
+            s.defer = true;
+            document.head.appendChild(s);
+        })();
+    </script>
 
     <!-- 右上：日付・時刻更新（画像の表示形式に合わせる） -->
     <script>

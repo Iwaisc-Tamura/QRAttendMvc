@@ -46,19 +46,9 @@ namespace QRAttendMvc.Models
         // 検索ワード系（必要な場合に使用）
         public string? SCooperateKana { get; set; }
         public string? SCooperateName { get; set; }
-        public string? SEmployeeKanas { get; set; }
-        public string? SEmployeeKanan { get; set; }
-        public string? SEmployeeKanjis { get; set; }
-        public string? SEmployeeKanjin { get; set; }
         public string? SBirthYmd { get; set; }
         public string? SEmployeeCd { get; set; }
         public string? SSelect { get; set; }
-
-        public int? JStrat { get; set; }
-        public int? JMaisu { get; set; }
-
-        /// <summary>登録結果（T+連番）</summary>
-        public string? TResart { get; set; }
 
         /// <summary>更新担当者コード（ログイン社員コード）</summary>
         public string? UTantoCd { get; set; }

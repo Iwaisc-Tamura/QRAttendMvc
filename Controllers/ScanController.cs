@@ -29,7 +29,7 @@ namespace QRAttendMvc.Controllers
         private string ScreenIdForTempKind(string kind)
             => (kind ?? "").ToUpper() == "IN" ? "G40" : "G60";
 
-        private async Task WriteOperationLogAsync(string screenId, string actionCd, string? kaisaiCd, string? workerCd, Gm01Employee? emp, string? entryTime, string? exitTime, string tResart)
+        private async Task WriteOperationLogAsync(string screenId, string actionCd, string? kaisaiCd, string? workerCd, Gm01Employee? emp, string? entryTime, string? exitTime)
         {
             try
             {
@@ -45,7 +45,6 @@ namespace QRAttendMvc.Controllers
                     FirstName = emp?.FirstName,
                     EntryTime = entryTime,
                     ExitTime = exitTime,
-                    TResart = tResart,
                     UTantoCd = opCd,
                     UTimeStamp = DateTime.Now
                 };
@@ -313,6 +312,9 @@ namespace QRAttendMvc.Controllers
                 newType = "9";
 
             // 当該開催の既存入退場レコード
+            // - 通常は EmployeeCd で検索
+            // - ただし、仮QRで入場登録された場合は TempEmployeeCd に作業員コードが保存されることがあるため
+            //   退場判定では両方を検索対象とする（これにより仮QRで入場登録された後、一括退場で退場登録可能になる）
             var row = await _db.EntryExitLogs
                 .FirstOrDefaultAsync(x => x.KaisaiCd == kaisaiCd && x.EmployeeCd == workerCd);
 
@@ -338,7 +340,7 @@ namespace QRAttendMvc.Controllers
                     sBirthYmd: null,
                     sEmployeeCd: null,
                     sSelect: null,
-                    tResult: "T03",
+                    tResult: "T04",
                     uTantoCd: HttpContext.Session.GetString("EMPLOYEE_CD"),
                     uTimeStamp: null
                 );
@@ -463,7 +465,7 @@ namespace QRAttendMvc.Controllers
                 try
                 {
                     // 既存の Tx01_LOG（WriteOperationLogAsync）保持 — emp が null でも許容
-                    await WriteOperationLogAsync("G001", kind == "IN" ? "IN" : "OUT", kaisaiCd, workerCd, emp, row.EntryTime, row.ExitTime, "TOK");
+                    await WriteOperationLogAsync(ScreenIdForKind(kind), kind == "IN" ? "IN" : "OUT", kaisaiCd, workerCd, emp, row.EntryTime, row.ExitTime);
                 }
                 catch
                 {
@@ -719,53 +721,59 @@ namespace QRAttendMvc.Controllers
             }
 
             // 追加: 仮QR (prefix == "2") の場合、QR内イベントがセッションのイベントと一致することを必須にする
+            // ただし画面が臨時イベント（KAISAI_CD が 'Z' で始まる）であれば照合をスキップする
             if (qrPrefix == "2")
             {
                 var sessionKaisai = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd);
 
-                if (string.IsNullOrWhiteSpace(overrideKaisaiFromQr) || string.IsNullOrWhiteSpace(sessionKaisai)
-                    || !string.Equals(overrideKaisaiFromQr, sessionKaisai))
-                {
-                    try
-                    {
-                        await _logService.ActionLogSaveAsync(
-                            screenId: ScreenIdForKind(kind),
-                            actionCd: "A04",
-                            eventCd: sessionKaisai,
-                            employeeCd: null,
-                            cooperateCd: null,
-                            familyName: null,
-                            firstName: null,
-                            birthYmd: null,
-                            entryTime: null,
-                            exitTime: null,
-                            reasonCd: null,
-                            sCooperateKana: null,
-                            sCooperateName: null,
-                            sEmployeeKana: null,
-                            sEmployeeKanji: null,
-                            sBirthYmd: null,
-                            sEmployeeCd: null,
-                            sSelect: null,
-                            tResult: "T03",
-                            uTantoCd: HttpContext.Session.GetString("EMPLOYEE_CD"),
-                            uTimeStamp: null
-                        );
-                    }
-                    catch
-                    {
-                        // ignore
-                    }
+                var isSessionTemp = !string.IsNullOrWhiteSpace(sessionKaisai) && sessionKaisai.StartsWith("Z");
 
-                    return Json(new
+                if (!isSessionTemp)
+                {
+                    if (string.IsNullOrWhiteSpace(overrideKaisaiFromQr) || string.IsNullOrWhiteSpace(sessionKaisai)
+                        || !string.Equals(overrideKaisaiFromQr, sessionKaisai))
                     {
-                        ok = false,
-                        result = "NG",
-                        mark = "×",
-                        message = "仮QRのイベントが現在のイベントと一致しません。",
-                        code = workerCd,
-                        time = hhmm
-                    });
+                        try
+                        {
+                            await _logService.ActionLogSaveAsync(
+                                screenId: ScreenIdForKind(kind),
+                                actionCd: "A04",
+                                eventCd: sessionKaisai,
+                                employeeCd: null,
+                                cooperateCd: null,
+                                familyName: null,
+                                firstName: null,
+                                birthYmd: null,
+                                entryTime: null,
+                                exitTime: null,
+                                reasonCd: null,
+                                sCooperateKana: null,
+                                sCooperateName: null,
+                                sEmployeeKana: null,
+                                sEmployeeKanji: null,
+                                sBirthYmd: null,
+                                sEmployeeCd: null,
+                                sSelect: null,
+                                tResult: "T03",
+                                uTantoCd: HttpContext.Session.GetString("EMPLOYEE_CD"),
+                                uTimeStamp: null
+                            );
+                        }
+                        catch
+                        {
+                            // ignore
+                        }
+
+                        return Json(new
+                        {
+                            ok = false,
+                            result = "NG",
+                            mark = "×",
+                            message = "仮QRのイベントが現在のイベントと一致しません。",
+                            code = workerCd,
+                            time = hhmm
+                        });
+                    }
                 }
             }
 
@@ -774,7 +782,7 @@ namespace QRAttendMvc.Controllers
             {
                 var sessionKaisai = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd);
                 var existing = await _db.EntryExitLogs.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.KaisaiCd == sessionKaisai && x.EmployeeCd == workerCd);
+                    .FirstOrDefaultAsync(x => x.KaisaiCd == sessionKaisai && (x.EmployeeCd == workerCd || x.TempEmployeeCd == workerCd));
 
                 if (existing != null && (!string.IsNullOrWhiteSpace(existing.EntryTime) || !string.IsNullOrWhiteSpace(existing.ExitTime)))
                 {
@@ -879,7 +887,7 @@ namespace QRAttendMvc.Controllers
                             sBirthYmd: null,
                             sEmployeeCd: null,
                             sSelect: null,
-                            tResult: "T03",
+                            tResult: "T02",
                             uTantoCd: HttpContext.Session.GetString("EMPLOYEE_CD"),
                             uTimeStamp: null
                         );
@@ -964,6 +972,9 @@ namespace QRAttendMvc.Controllers
             var entry = await _db.EntryExitLogs
                 .FirstOrDefaultAsync(e => e.EmployeeCd == workerCd && e.KaisaiCd == kaisaiCd);
 
+            // 表示用に、TT02 に TempEmployeeCd があればそれを優先して画面の作業員ID欄に表示できるようにする
+            var entryTempEmployeeCd = entry?.TempEmployeeCd;
+
             // 除外日をフォーマット（YYYYMMDD -> YYYY/MM/DD）- GM01_EMPLOYEEから取得
             string FormatExcludeDate(string? excludeDate)
             {
@@ -997,24 +1008,27 @@ namespace QRAttendMvc.Controllers
                                 .FirstOrDefaultAsync(c => c.CooperateCd == entry.CooperateCd);
                         }
 
-                        return Json(new
-                        {
-                            ok = true,
-                            code = workerCd,
-                            cooperateCd = entry.CooperateCd ?? "",
-                            companyKana = entryCoop?.CompanyNameKana ?? "",
-                            companyName = entryCoop?.CompanyName ?? (entry.CompanyName ?? ""),
-                            workerFamilyKana = entry.FamilyNameKana ?? "",
-                            workerFirstKana = entry.FirstNameKana ?? "",
-                            workerFamilyName = entry.FamilyName ?? "",
-                            workerFirstName = entry.FirstName ?? "",
-                            workerKana = $"{entry.FamilyNameKana ?? ""} {entry.FirstNameKana ?? ""}",
-                            workerName = (entry.FamilyName ?? "") + (entry.FirstName != null ? (" " + entry.FirstName) : ""),
-                            birthYmd = entry.BirthYmd ?? "",
-                            excludeDate = "",
-                            entryTime = entry.EntryTime ?? "",
-                            exitTime = entry.ExitTime ?? ""
-                        });
+                    return Json(new
+                    {
+                        ok = true,
+                        // code: 表示用の作業員ID（通常はリクエストの workerCd、ただし既存レコードに TempEmployeeCd があればそれを別フィールドで返す）
+                        code = workerCd,
+                        tempEmployeeCd = entryTempEmployeeCd ?? "",
+                        cooperateCd = entry.CooperateCd ?? "",
+                        companyKana = entryCoop?.CompanyNameKana ?? "",
+                        companyName = entryCoop?.CompanyName ?? (entry.CompanyName ?? ""),
+                        workerFamilyKana = entry.FamilyNameKana ?? "",
+                        workerFirstKana = entry.FirstNameKana ?? "",
+                        workerFamilyName = entry.FamilyName ?? "",
+                        workerFirstName = entry.FirstName ?? "",
+                        workerKana = $"{entry.FamilyNameKana ?? ""} {entry.FirstNameKana ?? ""}",
+                        workerName = (entry.FamilyName ?? "") + (entry.FirstName != null ? (" " + entry.FirstName) : ""),
+                        birthYmd = entry.BirthYmd ?? "",
+                        excludeDate = "",
+                        entryTime = entry.EntryTime ?? "",
+                        exitTime = entry.ExitTime ?? "",
+                        reason = entry.ActionCd ?? ""
+                    });
                     }
 
                     // それ以外は作業員IDだけ表示できるように最小限の情報を返す
@@ -1034,7 +1048,8 @@ namespace QRAttendMvc.Controllers
                         birthYmd = "",
                         excludeDate = "",
                         entryTime = "",
-                        exitTime = ""
+                        exitTime = "",
+                        reason = ""
                     });
                 }
 
@@ -1057,6 +1072,8 @@ namespace QRAttendMvc.Controllers
             {
                 ok = true,
                 code = workerCd,
+                // 既存エントリに TempEmployeeCd があれば画面で作業員ID欄に表示できるように返す
+                tempEmployeeCd = entryTempEmployeeCd ?? "",
                 cooperateCd = emp.CooperateCd,
                 companyKana = coop?.CompanyNameKana ?? "",
                 companyName = coop?.CompanyName ?? "",
@@ -1069,7 +1086,8 @@ namespace QRAttendMvc.Controllers
                 birthYmd = emp.BirthYmd,
                 excludeDate = FormatExcludeDate(emp.RetireYmd),
                 entryTime = entry?.EntryTime ?? "",
-                exitTime = entry?.ExitTime ?? ""
+                exitTime = entry?.ExitTime ?? "",
+                reason = entry?.ActionCd ?? ""
             });
         }
 
@@ -1108,6 +1126,8 @@ namespace QRAttendMvc.Controllers
             public string? Reason { get; set; }
             public string? KaisaiCd { get; set; }
             public string? WorkerCd { get; set; }
+            // 仮作業員ID（画面の仮作業員ID）
+            public string? TempEmployeeCd { get; set; }
             public string? QrPrefix { get; set; }
         }
 
@@ -1269,10 +1289,12 @@ namespace QRAttendMvc.Controllers
             var now = DateTime.Now;
             var hhmm = now.ToString("HHmm");
 
-            if (req == null || string.IsNullOrWhiteSpace(req.WorkerCd)
+            // 必須チェック: 仮作業員ID または 作業員ID のいずれかは必須。会社コードは必須。他は従来通り。
+            if (req == null || string.IsNullOrWhiteSpace(req.CompanyCd)
                 || string.IsNullOrWhiteSpace(req.WorkerKana)
-                || string.IsNullOrWhiteSpace(req.CompanyCd)
-                || string.IsNullOrWhiteSpace(req.BirthDate))
+                || string.IsNullOrWhiteSpace(req.BirthDate)
+                || (string.IsNullOrWhiteSpace(req.WorkerCd) && string.IsNullOrWhiteSpace(req.TempEmployeeCd))
+                || string.IsNullOrWhiteSpace(req.Reason))
             {
                 return Json(new { ok = false, message = "必須項目が未入力です", time = hhmm });
             }
@@ -1293,7 +1315,15 @@ namespace QRAttendMvc.Controllers
 
             var kind = (req.Kind ?? "IN").ToUpper();
             var tantoCd = HttpContext.Session.GetString("EMPLOYEE_CD");
-            var workerCd = req.WorkerCd.Trim();
+            // 登録時のマッピングルール
+            // - 仮作業員IDが入力 && 作業員IDが未入力 => EMPLOYEE_CD = 仮作業員ID
+            // - 仮作業員IDが未入力 && 作業員IDが入力 => EMPLOYEE_CD = 作業員ID
+            // - 両方入力 => EMPLOYEE_CD = 仮作業員ID, TEMP_EMPLOYEE_CD = 作業員ID
+            var suppliedWorkerCd = req.WorkerCd?.Trim();
+            var suppliedTempWorkerCd = req.TempEmployeeCd?.Trim();
+
+            // Determine primary employee code to use as EmployeeCd in TT02
+            var workerCd = !string.IsNullOrWhiteSpace(suppliedTempWorkerCd) ? suppliedTempWorkerCd : (suppliedWorkerCd ?? "");
 
             string familyName = req.WorkerName?.Trim() ?? "";
             string firstName = "";
@@ -1382,6 +1412,11 @@ namespace QRAttendMvc.Controllers
                         UTantoCd = tantoCd,
                         UTimeStamp = now
                     };
+                    // 両方入力されている場合は TempEmployeeCd に作業員IDを保存
+                    if (!string.IsNullOrWhiteSpace(suppliedTempWorkerCd) && !string.IsNullOrWhiteSpace(suppliedWorkerCd))
+                    {
+                        row.TempEmployeeCd = suppliedWorkerCd;
+                    }
                     _db.EntryExitLogs.Add(row);
                 }
                 else
@@ -1404,6 +1439,11 @@ namespace QRAttendMvc.Controllers
                         row.FirstNameKana = firstKana;
                     if (string.IsNullOrWhiteSpace(row.BirthYmd) && !string.IsNullOrWhiteSpace(birthYmd))
                         row.BirthYmd = birthYmd;
+                    // 更新時：もし画面で仮作業員IDと作業員IDの両方が入力されていれば、TempEmployeeCd に作業員IDをセット
+                    if (!string.IsNullOrWhiteSpace(suppliedTempWorkerCd) && !string.IsNullOrWhiteSpace(suppliedWorkerCd))
+                    {
+                        row.TempEmployeeCd = suppliedWorkerCd;
+                    }
                     if (!string.IsNullOrWhiteSpace(req.Reason))
                         row.ActionCd = req.Reason;
 
@@ -1456,6 +1496,10 @@ namespace QRAttendMvc.Controllers
                     };
                     _db.EntryExitLogs.Add(row);
                 } else {
+                    // 退場登録時は画面の入場記録で常に更新
+                    row.EntryTime = entryTime;
+                    _db.Entry(row).Property(r => r.EntryTime).IsModified = true;
+
                     row.ExitTime = exitTime;
                     _db.Entry(row).Property(r => r.ExitTime).IsModified = true;
 
@@ -1487,7 +1531,7 @@ namespace QRAttendMvc.Controllers
 
                 try
                 {
-                    await WriteOperationLogAsync("G001", kind == "IN" ? "IN" : "OUT", kaisaiCd, workerCd, null, row.EntryTime, row.ExitTime, "TOK");
+                    await WriteOperationLogAsync(ScreenIdForTempKind(kind), kind == "IN" ? "IN" : "OUT", kaisaiCd, workerCd, null, row.EntryTime, row.ExitTime);
                 }
                 catch { }
 
@@ -1558,7 +1602,7 @@ namespace QRAttendMvc.Controllers
 
         public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
         {
-            await next().ConfigureAwait(false);
+            await base.OnActionExecutionAsync(context, next).ConfigureAwait(false);
         }
     }
 }

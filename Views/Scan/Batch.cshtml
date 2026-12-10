@@ -84,7 +84,7 @@
                 </div>
 
                 <div class="ee-side">
-                    <div class="ee-login" aria-label="ログイン情報">
+                <div class="ee-login" aria-label="ログイン情報">
                         <div class="ev-login-row">
                             <span class="ev-login-label">ログイン</span>
                             <span class="ev-login-value">@login</span>
@@ -97,6 +97,7 @@
                             <span class="ev-login-label">時刻</span>
                             <span class="ev-login-value">@serverNow.ToString("HH:mm:ss")</span>
                         </div>
+                    @Html.Partial("_NetworkStatus")
                     </div>
                 </div>
             </div>
@@ -114,6 +115,8 @@
                     <span id="lastTime" class="ee-read-time"></span>
                 </div>
             </div>
+
+            <!-- 通信状況は共通部分ビューを使用（右上のログインエリアに表示） -->
         </div>
 
         <div class="ee-input">
@@ -124,11 +127,23 @@
 
         <div class="ee-section-title">記録結果</div>
         <div class="ee-log-box">
-            <textarea id="logArea" class="form-control ee-log" rows="6" readonly></textarea>
+            <div class="ee-log-table-wrap">
+                <table class="ee-log-table">
+                    <thead>
+                        <tr>
+                            <th>コード</th>
+                            <th>氏名</th>
+                            <th>時刻</th>
+                            <th>メッセージ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logBody"></tbody>
+                </table>
+            </div>
         </div>
 
         <div class="ee-footer">
-            <button id="btnRelease" class="btn btn-warning ee-btn ee-btn-release" disabled>解除</button>
+            <button id="btnRelease" class="btn btn-warning ee-btn ee-btn-release" disabled>解除 (F9)</button>
 
             <form asp-action="BackToEventSelection" method="post" style="display:inline;">
                 <input type="hidden" name="kind" value="@kind" />
@@ -141,12 +156,13 @@
 
 <script>
     const input = document.getElementById("scanInput");
-    const logArea = document.getElementById("logArea");
+    const logBody = document.getElementById("logBody");
     const lastCode = document.getElementById("lastCode");
     const lastName = document.getElementById("lastName");
     const lastTime = document.getElementById("lastTime");
     const resultIcon = document.getElementById("resultIcon");
     const btnRelease = document.getElementById("btnRelease");
+    // network status elements handled by shared script
 
     const kind = "@kind";
     const serverStart = new Date("@serverNow.ToString("yyyy-MM-ddTHH:mm:ss")");
@@ -155,10 +171,30 @@
     let buzzerCtx = null;
     let buzzerOsc = null;
     let buzzerGain = null;
+    let consecutiveNetworkFailures = 0;
 
-    function appendLog(line) {
-        const prev = logArea.value || "";
-        logArea.value = (line + "\n" + prev).trimEnd();
+    // network status handled by shared script: wwwroot/js/network-status.js
+
+    function appendLog(code, name, timeText, message) {
+        if (!logBody) return;
+
+        const tr = document.createElement("tr");
+        const tdCode = document.createElement("td");
+        const tdName = document.createElement("td");
+        const tdTime = document.createElement("td");
+        const tdMessage = document.createElement("td");
+
+        tdCode.textContent = code || "";
+        tdName.textContent = name || "";
+        tdTime.textContent = timeText || "";
+        tdMessage.textContent = message || "";
+
+        tr.appendChild(tdCode);
+        tr.appendChild(tdName);
+        tr.appendChild(tdTime);
+        tr.appendChild(tdMessage);
+
+        logBody.prepend(tr);
     }
 
     function setIcon(result) {
@@ -201,20 +237,28 @@
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
-            const freq = result === "OK" ? 880 : result === "WARN" ? 660 : 220;
+            const freq = result === "OK" ? 1200 : 220;
             osc.type = "sine";
             osc.frequency.value = freq;
 
             const t0 = ctx.currentTime;
             gain.gain.setValueAtTime(0.0001, t0);
+            
+            // OK時のみ音量を最大に
+            if (result === "OK") {
+                gain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.01);
+            } else {
             gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+            }
+            
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
 
             osc.connect(gain);
             gain.connect(ctx.destination);
 
             osc.start(t0);
-            osc.stop(t0 + 0.13);
+            osc.stop(t0 + 0.33);
+
             osc.onended = () => {
                 try { ctx.close(); } catch (e) {}
             };
@@ -274,6 +318,13 @@
     }
 
     btnRelease.addEventListener("click", unlockReading);
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "F9" && locked) {
+            e.preventDefault();
+            unlockReading();
+        }
+    });
 
     // 常にスキャナ入力にフォーカスを当てる（ユーザ要望）
     window.addEventListener("load", () => {
@@ -355,14 +406,24 @@
         const payload = {
             code: payloadCode,
             kind: kind,
-            kaisaiCd: overrideKaisai || "@kaisaiCd"
+            // 常に画面で選択された開催コード（セッション値）を優先する。
+            // 仮QR内のイベントコードを kaisaiCd に持たせると照合に失敗するため送らない。
+            kaisaiCd: "@kaisaiCd"
         };
 
         const res = await fetch('@Url.Action("Record", "Scan")', {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "X-Requested-With": "XMLHttpRequest"
+            },
             body: JSON.stringify(payload)
         });
+
+        if (res.status === 401) {
+            window.location.href = '@Url.Action("SessionTimeout", "Home")';
+            return;
+        }
 
         const data = await res.json();
         const t = data.time ? data.time.slice(0, 2) + ":" + data.time.slice(2, 4) : "";
@@ -376,7 +437,7 @@
         if (data.result === "OK") {
             setIcon("OK");
             playBeep("OK");
-            appendLog(`${data.code} ${displayText ?? ""} ${t} ${data.message}`);
+            appendLog(data.code, displayText, t, data.message);
             try { input.focus(); } catch (e) {}
             return;
         }
@@ -384,14 +445,14 @@
         if (data.result === "WARN" || isNoMaster) {
             setIcon("WARN");
             playBeep("WARN");
-            appendLog(`${data.code ?? workerCd} ${displayText ?? ""} ${t} ${data.message}`);
+            appendLog(data.code ?? workerCd, displayText, t, data.message);
             lockReading();
             return;
         }
 
         setIcon("NG");
         playBeep("NG");
-        appendLog(`${data.code ?? workerCd} ${t} ${data.message}`);
+        appendLog(data.code ?? workerCd, "", t, data.message);
         lockReading();
     });
 
@@ -408,6 +469,15 @@
 
     updateLayoutClock();
     setInterval(updateLayoutClock, 1000);
+</script>
+<script>
+    // 共通ネットワークスクリプト
+    (function () {
+        var s = document.createElement('script');
+        s.src = '/js/network-status.js';
+        s.defer = true;
+        document.head.appendChild(s);
+    })();
 </script>
 </body>
 </html>

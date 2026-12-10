@@ -156,14 +156,14 @@
         }
         else
         {
-            <div class="es-hint" style="text-align:right; font-weight:700;">
+            <div class="es-hint" style="text-align:left; font-weight:700;">
                 @if (resultCount > 0)
                 {
                     <text>対象件数：@resultCount.ToString("#,0")件</text>
                 }
                 else
                 {
-                    <text>対象ありません。</text>
+                    <span style="color:red">対象ありません。</span>
                 }
             </div>
         }
@@ -242,6 +242,8 @@
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             const birthDateEl = document.getElementById("birthDate");
+            const companyKanaEl = document.querySelector('input[name="companyKana"]');
+            const workerNameKanaEl = document.querySelector('input[name="workerNameKana"]');
 
             function formatToDisplayYmd(raw) {
                 if (!raw) return "";
@@ -254,12 +256,107 @@
                 return String(raw);
             }
 
+            function normalizeToKatakana(value) {
+                if (!value) return "";
+
+                const nk = String(value).normalize("NFKC");
+                const kata = nk.replace(/[ぁ-ん]/g, ch =>
+                    String.fromCharCode(ch.charCodeAt(0) + 0x60)
+                );
+
+                return kata.replace(/[^\u30A0-\u30FF\s　ー]/g, "");
+            }
+
+            function hasNonKana(value) {
+                if (!value) return false;
+                return /[^\u3040-\u309F\u30A0-\u30FF\s　ー]/.test(String(value));
+            }
+
+            function showKanaBalloon(el) {
+                if (!el || typeof el.setCustomValidity !== "function") return;
+                const message = "カタカナのみ入力できます。";
+                el.setCustomValidity(message);
+                try {
+                    if (typeof el.reportValidity === "function") {
+                        el.reportValidity();
+                    }
+                } catch (e) {}
+                setTimeout(() => {
+                    try { el.setCustomValidity(""); } catch (e) {}
+                }, 5000);
+            }
+
+            function hasNonNumeric(value) {
+                if (!value) return false;
+                return /[^\d/]/.test(String(value));
+            }
+
+            function showNumericBalloon(el) {
+                if (!el || typeof el.setCustomValidity !== "function") return;
+                const message = "数字と / のみ入力できます。";
+                el.setCustomValidity(message);
+                try {
+                    if (typeof el.reportValidity === "function") {
+                        el.reportValidity();
+                    }
+                } catch (e) {}
+                setTimeout(() => {
+                    try { el.setCustomValidity(""); } catch (e) {}
+                }, 5000);
+            }
+
+            function attachKanaOnlyHandler(el) {
+                if (!el) return;
+
+                let composing = false;
+
+                el.addEventListener("compositionstart", () => {
+                    composing = true;
+                });
+
+                el.addEventListener("compositionend", () => {
+                    composing = false;
+                    if (hasNonKana(el.value)) {
+                        showKanaBalloon(el);
+                    }
+                    el.value = normalizeToKatakana(el.value);
+                });
+
+                el.addEventListener("input", () => {
+                    if (composing) return;
+
+                    if (hasNonKana(el.value)) {
+                        showKanaBalloon(el);
+                    }
+
+                    const next = normalizeToKatakana(el.value);
+                    if (el.value !== next) {
+                        el.value = next;
+                    }
+                });
+
+                el.addEventListener("blur", () => {
+                    el.value = normalizeToKatakana(el.value);
+                });
+            }
+
+            attachKanaOnlyHandler(companyKanaEl);
+            attachKanaOnlyHandler(workerNameKanaEl);
+
             if (birthDateEl) {
                 birthDateEl.addEventListener('input', () => {
                     const v = birthDateEl.value || "";
-                    const onlyDigits = v.replace(/[^\d]/g, "");
+                    if (hasNonNumeric(v)) {
+                        showNumericBalloon(birthDateEl);
+                    }
+
+                    const sanitized = v.replace(/[^\d/]/g, "");
+                    const onlyDigits = sanitized.replace(/\//g, "");
+
                     if (onlyDigits.length === 8) {
                         birthDateEl.value = formatToDisplayYmd(onlyDigits);
+                    } else if (v !== sanitized) {
+                        birthDateEl.value = sanitized;
                     }
                 });
 
@@ -337,15 +434,6 @@
             form.submit();
         }
     </script>
-
-    @if (hasSearched && resultCount == 0)
-    {
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                alert("検索対象がありませんでした。");
-            });
-        </script>
-    }
 
     @functions {
 

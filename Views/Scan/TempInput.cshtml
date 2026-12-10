@@ -144,12 +144,29 @@
             opacity: .55;
             pointer-events: none;
         }
+        /* QRステータス表示 */
+        .ee-qr-status {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #fff;
+            background: #6c757d;
+            vertical-align: middle;
+        }
+        .ee-qr-status.ready {
+            background: #28a745; /* 緑：受付中 */
+        }
+        .ee-qr-status.unavailable {
+            background: #6c757d; /* グレー：読取不可 */
+        }
     </style>
 </head>
 
 <body class="event-page">
     <div class="ee-header">
-        <div class="ev-tab @(kind == "IN" ? "ev-mode-in" : "ev-mode-out")">@modeLabel</div>
+        <div class="ev-tab @(kind == "IN" ? "ev-mode-in ee-mode-in" : "ev-mode-out ee-mode-out")">@modeLabel</div>
         <div class="ev-title">@title</div>
     </div>
 
@@ -179,7 +196,7 @@
                 </div>
 
                 <div class="ee-side">
-                    <div class="ee-login" aria-label="ログイン情報">
+                <div class="ee-login" aria-label="ログイン情報">
                         <div class="ev-login-row">
                             <span class="ev-login-label">ログイン</span>
                             <span class="ev-login-value">@login</span>
@@ -192,6 +209,7 @@
                             <span class="ev-login-label">時刻</span>
                             <span class="ev-login-value">@serverNow.ToString("HH:mm:ss")</span>
                         </div>
+                    @Html.Partial("_NetworkStatus")
                     </div>
                 </div>
             </div>
@@ -199,6 +217,14 @@
             <!-- 臨時入力を EventSelection と同様に縦並びに変更 -->
             <div class="ee-temp-form">
                 <div class="ev-form">
+                    <div class="ev-row">
+                        <div class="ev-label">仮作業員ID</div>
+                        <div class="ev-field">
+                            <!-- 非入力（下線表示）、フォーカス不可 -->
+                            <input id="tempWorkerId" class="ev-selectlike ev-readonly ev-underline" readonly tabindex="-1" aria-hidden="true" />
+                        </div>
+                    </div>
+
                     <div class="ev-row">
                         <div class="ev-label">作業員ID</div>
                         <div class="ev-field">
@@ -298,10 +324,10 @@
                 <div class="ev-row" style="grid-template-columns: 140px 1fr !important;align-items: self-start;">
                     <div class="ee-result-wrap">
                         <div class="ee-result-left">
-                            <div class="ev-label ee-result-label">結果</div>
+                            <div class="ev-label ee-result-label">結果<span id="qrStatus" class="ee-qr-status unavailable" aria-live="polite">読取不可</span></div>
                             <div class="ee-result-box">
-                                 <img id="resultIcon" class="result-icon" src="/images/Circle.png" alt="結果" style="visibility:hidden" />
-                             </div>
+                                <img id="resultIcon" class="result-icon" src="/images/Circle.png" alt="結果" style="visibility:hidden" />
+                            </div>
                         </div>
                     </div>
                     <div>
@@ -329,7 +355,7 @@
 
         <!-- QRスキャナ入力 -->
         <div class="ee-input">
-            <input id="qrScanInput" class="form-control form-control visually-hidden-input"
+        <input id="qrScanInput" type="tel" inputmode="numeric" class="form-control form-control visually-hidden-input"
                     placeholder="ここにカーソルを置いたままQRを読み取ります" autocomplete="off" autocorrect="off" spellcheck="false" />
         </div>
 
@@ -338,8 +364,17 @@
     </div>
 
 <script>
+    // 共通ネットワークスクリプト
+    (function () {
+        var s = document.createElement('script');
+        s.src = '/js/network-status.js';
+        s.defer = true;
+        document.head.appendChild(s);
+    })();
+
     const qrInput = document.getElementById("qrScanInput");
     const input = document.getElementById("scanInput"); // 作業員ID表示欄 (readonly)
+    const tempWorkerId = document.getElementById("tempWorkerId");
     const companyCdEl = document.getElementById("companyCd");
     const companyKanaEl = document.getElementById("companyKana");
     const companyNameEl = document.getElementById("companyName");
@@ -379,6 +414,7 @@
 
     function saveFormState() {
         const state = {
+            tempWorkerId: tempWorkerId?.value || "",
             companyCd: companyCdEl?.value || "",
             companyKana: companyKanaEl?.value || "",
             companyName: companyNameEl?.value || "",
@@ -410,6 +446,7 @@
         }
         try {
             const state = JSON.parse(payload);
+            if (tempWorkerId) tempWorkerId.value = state.tempWorkerId || "";
             if (companyCdEl) companyCdEl.value = state.companyCd || "";
             if (companyKanaEl) companyKanaEl.value = state.companyKana || "";
             if (companyNameEl) companyNameEl.value = state.companyName || "";
@@ -465,7 +502,10 @@
         }
     }
 
-    function clearLookupFields() {
+    function clearLookupFields(preserveTemp = false) {
+        if (!preserveTemp) {
+            if (tempWorkerId) tempWorkerId.value = "";
+        }
         if (companyCdEl) companyCdEl.value = "";
         if (companyKanaEl) companyKanaEl.value = "";
         if (companyNameEl) companyNameEl.value = "";
@@ -477,12 +517,21 @@
         if (excludeDateEl) excludeDateEl.value = "";
         if (entryRecordEl) entryRecordEl.value = "";
         if (exitRecordEl) exitRecordEl.value = "";
+        if (reasonEl) reasonEl.value = "";
     }
 
     function appendLog(line) {
         if (!logArea) return;
         const prev = logArea.value || "";
         logArea.value = (line + "\n" + prev).trimEnd();
+    }
+
+    function focusQrScanInput() {
+        if (!qrInput || typeof qrInput.focus !== "function") return;
+        try { qrInput.focus(); } catch (e) {}
+        setTimeout(() => {
+            try { qrInput.focus(); } catch (e) {}
+        }, 0);
     }
 
     function setIcon(result) {
@@ -517,13 +566,13 @@
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
-            const freq = result === "OK" ? 880 : result === "WARN" ? 660 : 220;
+            const freq = result === "OK" ? 880 : 220;
             osc.type = "sine";
             osc.frequency.value = freq;
 
             const t0 = ctx.currentTime;
             gain.gain.setValueAtTime(0.0001, t0);
-            gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
             gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
 
             osc.connect(gain);
@@ -735,6 +784,33 @@
     attachKanaOnlyHandler(workerFamilyKanaEl);
     attachKanaOnlyHandler(workerFirstKanaEl);
 
+    // IME / 全角文字対策: QR 生データを正規化
+    function normalizeQrRaw(raw) {
+        if (!raw) return "";
+        try {
+            // NFKC で全角数字・英字を半角化
+            let s = String(raw).normalize("NFKC");
+            // 全角カンマ・読点・全角スペースを半角に
+            s = s.replace(/[，、　]/g, function (ch) {
+                if (ch === '，' || ch === '、') return ',';
+                return ' ';
+            });
+            return s.trim();
+        } catch (e) {
+            // フォールバック: 全角数字/英字のみ簡易変換
+            return String(raw).replace(/[０-９Ａ-Ｚａ-ｚ]/g, ch =>
+                String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)
+            ).trim();
+        }
+    }
+
+    // composition (IME 変換) フラグ
+    let qrComposing = false;
+    if (qrInput) {
+        qrInput.addEventListener('compositionstart', () => { qrComposing = true; });
+        qrInput.addEventListener('compositionend', () => { qrComposing = false; });
+    }
+
     function parseQrString(raw) {
         if (!raw) return { ok: false, reason: "empty" };
         if (!raw.includes(",")) return { ok: false, reason: "no-comma", original: raw };
@@ -759,7 +835,11 @@
         qrInput.addEventListener("keydown", async (e) => {
             if (e.key !== "Enter") return;
 
-            const raw = (qrInput.value || "").trim();
+            // IME 確定待ちなら処理しない
+            if (qrComposing) return;
+
+            // 正規化してから parse
+            const raw = normalizeQrRaw(qrInput.value || "");
             if (!raw) return;
 
             const parsed = parseQrString(raw);
@@ -787,7 +867,9 @@
 
             if (parsed.type === "2") {
                 const qrKaisai = parsed.overrideKaisai || "";
-                if (qrKaisai !== evKaisaiCd) {
+                const isSessionTemp = evKaisaiCd && evKaisaiCd.startsWith && evKaisaiCd.startsWith("Z");
+                // セッションが臨時イベント（KAISAI_CD が 'Z' で始まる）なら照合をスキップ
+                if (!isSessionTemp && qrKaisai !== evKaisaiCd) {
                     setIcon("NG");
                     playBeep("NG");
                     appendLog(`${parsed.original} 仮QRの開催コードが表示中の開催コードと一致しません （QR:${qrKaisai} != ${evKaisaiCd}）`);
@@ -823,7 +905,14 @@
                 sessionStorage.removeItem(formStateKey);
                 clearLookupFields();
 
-                 if (input) input.value = data.code ?? workerForLookup;
+                 if (parsed.type === "2") {
+                     // 仮QR読み取り時：TT02 の EmployeeCd は仮作業員ID（画面の仮作業員ID欄）に入る
+                     // もし既存レコードの TempEmployeeCd に実作業員IDが入っている場合は作業員ID欄に表示する
+                     if (tempWorkerId) tempWorkerId.value = data.code ?? workerForLookup;
+                     if (input) input.value = data.tempEmployeeCd ? data.tempEmployeeCd : "";
+                 } else {
+                     if (input) input.value = data.tempEmployeeCd ? data.tempEmployeeCd : (data.code ?? workerForLookup);
+                 }
                  if (companyCdEl) companyCdEl.value = data.cooperateCd ?? "";
                  if (companyKanaEl) companyKanaEl.value = data.companyKana ?? "";
                  if (companyNameEl) companyNameEl.value = data.companyName ?? "";
@@ -860,6 +949,10 @@
                     }
                     if (xt && exitRecordEl) {
                         exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
+                    }
+                    if (reasonEl) {
+                        const reason = data.reason || "";
+                        reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
                     }
                 } catch (ex) {}
 
@@ -908,14 +1001,14 @@
             const exitRecordRaw = (exitRecordEl?.value || "").trim();
             const exitRecord = exitRecordRaw.includes(":") ? exitRecordRaw.replace(":", "") : exitRecordRaw;
             const reason = (reasonEl?.value || "").trim();
-            const workerCd = (input?.value || "").trim();
+            const suppliedWorkerId = (input?.value || "").trim();
+            const suppliedTempId = (tempWorkerId?.value || "").trim();
 
-            const reasonRequired = !(workerFamilyKanaEl && workerFamilyKanaEl.readOnly);
+            // 事由は常に必須
+            const reasonRequired = true;
 
-            if (!workerCd || !workerKana || !companyCd || !birthDateRaw || (reasonRequired && !reason)) {
-                alert(reasonRequired
-                    ? "作業員ID・協力会社コード・作業員名カナ・生年月日・事由は必須です。"
-                    : "作業員ID・協力会社コード・作業員名カナ・生年月日は必須です。");
+            if ((suppliedWorkerId === "" && suppliedTempId === "") || !workerKana || !companyCd || !birthDateRaw || !reason) {
+                alert("作業員ID・協力会社コード・作業員名カナ・生年月日・事由は必須です。");
                 return;
             }
 
@@ -933,7 +1026,8 @@
                     companyName: companyName,
                     workerName: workerName,
                     workerKana: workerKana,
-                    workerCd: workerCd,
+                    workerCd: suppliedWorkerId || "",
+                    tempEmployeeCd: suppliedTempId || "",
                     qrPrefix: currentQrPrefix,
                     birthDate: birthDate,
                     excludeDate: excludeDate,
@@ -974,6 +1068,7 @@
                         if (exitRecordEl) exitRecordEl.value = "";
                         reasonEl.value = "";
                         if (input) input.value = "";
+                        if (tempWorkerId) tempWorkerId.value = "";
                         currentQrPrefix = null;
                         setInputLock(false);
                         sessionStorage.removeItem(formStateKey);
@@ -987,6 +1082,7 @@
                 appendLog(`ERR ${ex}`);
             } finally {
                 registerButton.disabled = false;
+                focusQrScanInput();
             }
         });
     }
@@ -1041,7 +1137,7 @@
                 return;
             }
 
-            clearLookupFields(); // 追加: 新しいデータ適用前にフィールドクリア
+            clearLookupFields(true); // 追加: 新しいデータ適用前にフィールドクリア（仮作業員IDは保持）
             if (input) input.value = data.code ?? selectedEmployeeCd;
             if (companyCdEl) companyCdEl.value = data.cooperateCd ?? "";
             if (companyKanaEl) companyKanaEl.value = data.companyKana ?? "";
@@ -1070,6 +1166,10 @@
                 const xt = data.exitTime || "";
                 if (et && entryRecordEl) entryRecordEl.value = (et.length >= 4) ? (et.slice(0,2) + ":" + et.slice(2,4)) : et;
                 if (xt && exitRecordEl) exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
+                if (reasonEl) {
+                    const reason = data.reason || "";
+                    reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
+                }
             } catch (ex) {}
 
             const displayName =
@@ -1118,6 +1218,7 @@
 
     // 追加: readonly フィールドのクリック時はQR入力へフォーカス
     const readonlyFocusTargets = [
+        tempWorkerId,
         input,
         companyCdEl,
         companyKanaEl,
@@ -1138,6 +1239,64 @@
              }
          });
      });
+
+    // QRステータス制御
+    const qrStatusEl = document.getElementById("qrStatus");
+
+    // 判定: 確実に読み取れる状況
+    function evaluateQrReady() {
+        try {
+            // 要件：QR入力欄にフォーカスがあり、ページが表示中（可視）、ウィンドウがアクティブ、ネットワークオンライン、かつ臨時フォーム編集中でない
+            const hasFocus = qrInput && document.activeElement === qrInput;
+            const visible = document.visibilityState === 'visible';
+            const windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+            const online = typeof navigator.onLine === 'boolean' ? navigator.onLine : true;
+            const editable = !!editingTemp; // 編集中なら読み取り不可にする
+
+            return !!(hasFocus && visible && windowFocused && online && !editable);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function updateQrStatus(isReady) {
+        if (!qrStatusEl) return;
+        if (isReady) {
+            qrStatusEl.classList.remove('unavailable');
+            qrStatusEl.classList.add('ready');
+            qrStatusEl.textContent = '読取受付中';
+        } else {
+            qrStatusEl.classList.remove('ready');
+            qrStatusEl.classList.add('unavailable');
+            qrStatusEl.textContent = '読取不可';
+        }
+    }
+
+    function refreshQrStatus() {
+        updateQrStatus(evaluateQrReady());
+    }
+
+    if (qrInput) {
+        qrInput.addEventListener('focus', refreshQrStatus);
+        qrInput.addEventListener('blur', () => {
+            // blur 直後に別の要素へ移った場合はフォーカス状態を再評価
+            setTimeout(refreshQrStatus, 0);
+        });
+    }
+
+    // ページ可視性やネットワーク、ウィンドウフォーカスの変化もステータスに影響する
+    document.addEventListener('visibilitychange', refreshQrStatus);
+    window.addEventListener('online', refreshQrStatus);
+    window.addEventListener('offline', refreshQrStatus);
+    window.addEventListener('focus', refreshQrStatus);
+    window.addEventListener('blur', refreshQrStatus);
+
+    // 編集状態(editingTemp) が変化したときも再評価が必要 -- initFocusBehavior 内で setされるので再評価を走らせるために監視
+    // （既存の focusin/focusout 設定が editingTemp を変更するため、ここでは定期的に確認する簡易手法を用いる）
+    setInterval(refreshQrStatus, 800);
+
+    // 初期状態を設定
+    try { refreshQrStatus(); } catch (e) {}
 </script>
 
 </body>

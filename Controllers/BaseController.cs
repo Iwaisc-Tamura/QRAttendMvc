@@ -27,6 +27,41 @@ namespace QRAttendMvc.Controllers
             string controller = context.RouteData.Values["controller"]?.ToString() ?? "";
             string action = context.RouteData.Values["action"]?.ToString() ?? "";
 
+            var branchCd = context.HttpContext.Session.GetString("BRANCH_CD") ?? "";
+            var employeeCd = context.HttpContext.Session.GetString("EMPLOYEE_CD") ?? "";
+            var hasLoginSession = !string.IsNullOrWhiteSpace(branchCd) && !string.IsNullOrWhiteSpace(employeeCd);
+
+            var allowWithoutSession =
+                (string.Equals(controller, "Home", StringComparison.OrdinalIgnoreCase)
+                    && (string.Equals(action, "Index", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(action, "SessionTimeout", StringComparison.OrdinalIgnoreCase)));
+
+            if (!hasLoginSession && !allowWithoutSession)
+            {
+                var accept = context.HttpContext.Request.Headers["Accept"].ToString();
+                var isAjax = context.HttpContext.Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+                var expectsJson = isAjax || accept.Contains("application/json", StringComparison.OrdinalIgnoreCase);
+
+                if (expectsJson)
+                {
+                    context.Result = new JsonResult(new
+                    {
+                        ok = false,
+                        sessionExpired = true,
+                        redirectUrl = Url.Action("SessionTimeout", "Home")
+                    })
+                    {
+                        StatusCode = StatusCodes.Status401Unauthorized
+                    };
+                }
+                else
+                {
+                    context.Result = new RedirectToActionResult("SessionTimeout", "Home", null);
+                }
+
+                return;
+            }
+
             string kind = await TryGetKindAsync(context.HttpContext).ConfigureAwait(false);
 
             string screenId = ResolveScreenId(controller, action, kind);

@@ -1,0 +1,14 @@
+@* Partial: 共通 通信状況表示 (EventSelection 仕様) *@
+<div class="ev-login-row">
+    <span class="ev-login-label">通信状況</span>
+    <span class="ev-login-value" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; overflow: visible;">
+        @* テキストは data 属性で持たせ、JS 側では属性から取得する（JS の文字列リテラルのエンコーディング依存を避ける） *@
+        <span id="netStatusText" data-net-good="良好" data-net-unstable="不安定" data-net-disconnected="切断">良好</span>
+        <div id="netIcon" class="ee-net-icon state-good" aria-hidden="true" style="width: 28px; height: 28px; flex-shrink: 0; display: inline-block; margin-left:6px;">
+            <span class="arc arc-1"></span>
+            <span class="arc arc-2"></span>
+            <span class="arc arc-3"></span>
+            <span class="dot"></span>
+        </div>
+    </span>
+</div>
