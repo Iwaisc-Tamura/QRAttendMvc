@@ -238,6 +238,17 @@ body.event-page .ee-top {
   border-radius: 2px;
 }
 
+body.event-page .ee-login .ev-login-value {
+  overflow: visible !important;
+}
+
+body.event-page .ee-login #netIcon,
+body.event-page .ee-login .ee-net-icon {
+  display: inline-block !important;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 .ee-net-text {
   line-height: 1.2;
   text-align: left;

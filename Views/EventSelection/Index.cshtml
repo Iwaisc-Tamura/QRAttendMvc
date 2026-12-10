@@ -42,6 +42,8 @@
     <link href="~/css/bootstrap/bootstrap.min.css" rel="stylesheet">
     <title>@ViewData["Title"] - 協力会社入退場記録システム</title>
 
+    <link rel="stylesheet" href="~/css/scan-result.css" />
+    <link rel="stylesheet" href="~/css/entryexit-batch.css" />
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
 
@@ -146,7 +148,8 @@
                 </div>
 
                 <!-- ログイン情報（位置・スタイル維持のため独立） -->
-                <div class="ee-side">
+                <!-- align left to avoid right-side clipping on some viewports -->
+                <div class="ee-side" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 200px; align-items: flex-start; text-align: left; justify-self: start;">
                     <div class="ee-login" aria-label="ログイン情報">
                         <div class="ev-login-row">
                             <span class="ev-login-label">ログイン</span>
@@ -160,6 +163,12 @@
                             <span class="ev-login-label">時刻</span>
                             <span class="ev-login-value" id="layoutTime"></span>
                         </div>
+                        @Html.Partial("_NetworkStatus")
+                    </div>
+                    <div style="text-align: right;">
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnTempEvent" data-bs-toggle="modal" data-bs-target="#tempEventModal">
+                            臨時イベント作成
+                        </button>
                     </div>
                 </div>
             </div>
@@ -217,6 +226,49 @@
         </div>
     </div>
 
+    <!-- 臨時イベント作成モーダル -->
+    <div class="modal fade" id="tempEventModal" tabindex="-1" aria-labelledby="tempEventModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="tempEventModalLabel">臨時イベント作成</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="tempEventName" class="form-label fw-bold">イベント名 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="tempEventName" placeholder="イベント名を入力してください" value="(臨時イベント)">
+                    </div>
+                    <div class="mb-3">
+                        <label for="tempLocation" class="form-label fw-bold">受講場所</label>
+                        <input type="text" class="form-control" id="tempLocation" placeholder="受講場所を入力してください">
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="tempStartTime" class="form-label fw-bold">開始時刻 <span class="text-danger">*</span></label>
+                            <input type="time" class="form-control form-control-sm" id="tempStartTime" style="width: 80px;" step="60">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="tempEndTime" class="form-label fw-bold">終了時刻</label>
+                            <input type="time" class="form-control form-control-sm" id="tempEndTime" style="width: 80px;" step="60">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="tempReceptionTime" class="form-label fw-bold">受付開始時刻</label>
+                        <input type="time" class="form-control form-control-sm" id="tempReceptionTime" style="width: 80px;" step="60">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">キャンセル</button>
+                    <button type="button" class="btn btn-primary" id="btnCreateTempEvent">作成</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="~/js/bootstrap/bootstrap.bundle.min.js"></script>
+
     <script>
         const autoSelected = @((autoSelected) ? "true" : "false");
         const preloaded = @Html.Raw(preloadedJson);
@@ -240,6 +292,8 @@
         const btnTempOut = document.getElementById('btnTempOut');
 
         const defaultKaisaiCd = "@(ViewBag.DefaultKaisaiCd ?? "")";
+
+        // network status handled by shared script: wwwroot/js/network-status.js
 
         function clearDetail() {
             evCode.textContent = "";
@@ -292,7 +346,7 @@
             fd.append("divisionCode", divisionCode);
             fd.append("startTime", startTime);
 
-            const res = await fetch("/EventSelection/Decide", { method: "POST", body: fd });
+            const res = await fetch('@Url.Action("Decide", "EventSelection")', { method: "POST", body: fd });
             if (!res.ok) {
                 alert("イベント確定に失敗しました。");
                 return;
@@ -317,7 +371,7 @@
         }
 
         function initAutoSelected() {
-            if (selected) {
+            if (selected && selected.eventCode) {
                 setDetail(selected);
 
                 const divText = (selected.eventCode ?? "") + " " + (selected.eventName ?? "");
@@ -452,6 +506,117 @@
             if (elDate) elDate.textContent = date;
             if (elTime) elTime.textContent = time;
         });
+
+        // 共通ネットワークスクリプト
+        (function () {
+            var s = document.createElement('script');
+            s.src = '/js/network-status.js';
+            s.defer = true;
+            document.head.appendChild(s);
+        })();
+
+        // 臨時イベント作成モーダルの処理
+        const btnCreateTempEvent = document.getElementById('btnCreateTempEvent');
+        const tempEventModal = document.getElementById('tempEventModal');
+
+        if (btnCreateTempEvent) {
+            btnCreateTempEvent.addEventListener('click', async () => {
+                const eventName = (document.getElementById('tempEventName')?.value || '').trim();
+                const location = (document.getElementById('tempLocation')?.value || '').trim();
+                const startTime = (document.getElementById('tempStartTime')?.value || '').trim();
+                const endTime = (document.getElementById('tempEndTime')?.value || '').trim();
+                const receptionTime = (document.getElementById('tempReceptionTime')?.value || '').trim();
+
+                // バリデーション
+                if (!eventName) {
+                    alert('イベント名を入力してください。');
+                    return;
+                }
+                if (!startTime) {
+                    alert('開始時刻を入力してください。');
+                    return;
+                }
+                if (endTime && startTime && endTime < startTime) {
+                    alert('終了時刻は開始時刻より後の時刻を入力してください。');
+                    return;
+                }
+                if (receptionTime && startTime && receptionTime > startTime) {
+                    alert('受付開始時刻は開始時刻より前の時刻を入力してください。');
+                    return;
+                }
+
+                btnCreateTempEvent.disabled = true;
+
+                try {
+                    const payload = {
+                        eventName: eventName,
+                        location: location,
+                        startTime: startTime,
+                        endTime: endTime,
+                        receptionTime: receptionTime,
+                        // 画面日付を渡す（任意）
+                        eventDate: document.getElementById('layoutDate')?.textContent?.split(' ')[0] ?? ''
+                    };
+
+                    const res = await fetch('@Url.Action("CreateTempEvent", "EventSelection")', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!res.ok) {
+                        let err = null;
+                        try { err = await res.json(); } catch (e) {}
+                        alert('臨時イベント作成に失敗しました。' + (err?.message ? '\n' + err.message : ''));
+                        return;
+                    }
+
+                    const json = await res.json();
+                    if (!json || json.ok !== true) {
+                        alert('臨時イベント作成に失敗しました。');
+                        return;
+                    }
+
+                    // モーダルを閉じる
+                    const modalInstance = bootstrap.Modal.getInstance(tempEventModal);
+                    if (modalInstance) modalInstance.hide();
+
+                    alert('臨時イベントを作成しました。イベント選択済みになります。');
+
+                    // サーバー側の選択状態と候補一覧を一致させるため再読込する
+                    window.location.reload();
+                }
+                catch (ex) {
+                    console.error(ex);
+                    alert('臨時イベント作成中にエラーが発生しました。');
+                }
+                finally {
+                    btnCreateTempEvent.disabled = false;
+                }
+            });
+        }
+
+        // モーダルが開かれた時に初期値を設定
+        if (tempEventModal) {
+            tempEventModal.addEventListener('show.bs.modal', () => {
+                const input = document.getElementById('tempEventName');
+                if (input && input.value === '') {
+                    input.value = '(臨時イベント)';
+                }
+
+                // 現在時刻を基に初期値を設定
+                const now = new Date();
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(Math.floor(now.getMinutes() / 10) * 10).padStart(2, '0'); // 10分単位に丸める
+                const currentTime = `${hours}:${minutes}`;
+
+                // 開始時刻のデフォルト値
+                const startTimeInput = document.getElementById('tempStartTime');
+                if (startTimeInput && !startTimeInput.value) {
+                    startTimeInput.value = currentTime;
+                }
+            });
+        }
     </script>
 </body>
 </html>

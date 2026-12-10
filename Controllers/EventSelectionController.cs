@@ -424,5 +424,141 @@ namespace QRAttendMvc.Controllers
             }
             return s.Length == 4 ? s : string.Empty;
         }
+
+        // -------------------------
+        // 臨時イベント作成 API
+        // -------------------------
+        public class TempEventRequest
+        {
+            public string? EventName { get; set; }
+            public string? Location { get; set; }
+            public string? StartTime { get; set; }      // "HH:mm" または "HHmm"
+            public string? EndTime { get; set; }        // 同上
+            public string? ReceptionTime { get; set; }  // 同上
+            public string? EventDate { get; set; }      // 任意: "yyyy/MM/dd" など（未指定ならサーバ日付を使用）
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> CreateTempEvent([FromBody] TempEventRequest req)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.EventName) || string.IsNullOrWhiteSpace(req.Location)
+                || string.IsNullOrWhiteSpace(req.StartTime) || string.IsNullOrWhiteSpace(req.EndTime) || string.IsNullOrWhiteSpace(req.ReceptionTime))
+                return BadRequest(new { ok = false, message = "必須パラメータが不足しています。（イベント名・受講場所・開始時刻・終了時刻・受付開始時刻が必要です）" });
+
+            // イベント日（画面右上の日付）を優先して取得。未指定ならサーバ日付を使用。
+            DateTime eventDate;
+            if (!string.IsNullOrWhiteSpace(req.EventDate))
+            {
+                if (!DateTime.TryParse(req.EventDate, CultureInfo.GetCultureInfo("ja-JP"), DateTimeStyles.None, out eventDate))
+                {
+                    // フォールバック: yyyy/MM/dd 形式を試す
+                    if (!DateTime.TryParseExact(req.EventDate, "yyyy/MM/dd", null, DateTimeStyles.None, out eventDate))
+                    {
+                        eventDate = DateTime.Today;
+                    }
+                }
+            }
+            else
+            {
+                eventDate = DateTime.Today;
+            }
+
+            // 年度 (NENDO) の算出：4月始まりと仮定（4月以上なら当年、3月以下なら前年）
+            int nendo = (eventDate.Month >= 4) ? eventDate.Year : (eventDate.Year - 1);
+
+            var branchCd = HttpContext.Session.GetString("BRANCH_CD") ?? "";
+
+            // KAISAI_CD 採番: "Z" + NENDO + 5桁連番、同支店＋同年度の既存から採番
+            var prefix = "Z" + nendo.ToString();
+            // 検索条件: 同支店かつ KAISAI_CD が prefix で始まるもの
+            var sameSet = _db.KaisaiEvents
+                .Where(e => e.BranchCd == branchCd && e.KaisaiCd != null && e.KaisaiCd.StartsWith(prefix))
+                .AsEnumerable();
+
+            int maxSeq = 0;
+            foreach (var ev in sameSet)
+            {
+                var tail = ev.KaisaiCd.Substring(prefix.Length);
+                if (int.TryParse(tail, out var val))
+                {
+                    if (val > maxSeq) maxSeq = val;
+                }
+            }
+            var nextSeq = maxSeq + 1;
+            var kaisaiCd = prefix + nextSeq.ToString("D5");
+
+            // EVENT_CD 採番: 9001 から。同支店＋同年度の既存で数値 >=9000 の最大から+1
+            var sameEventSet = _db.KaisaiEvents
+                .Where(e => e.BranchCd == branchCd && e.Nendo == nendo && !string.IsNullOrEmpty(e.EventCd))
+                .AsEnumerable();
+
+            int maxEventCd = 0;
+            foreach (var ev in sameEventSet)
+            {
+                if (int.TryParse(ev.EventCd, out var v) && v >= 9000)
+                {
+                    if (v > maxEventCd) maxEventCd = v;
+                }
+            }
+            var nextEventCdInt = (maxEventCd >= 9000) ? (maxEventCd + 1) : 9001;
+            var eventCd = nextEventCdInt.ToString();
+
+            // 時刻正規化（HHmm）
+            var recept = NormalizeHm(req.ReceptionTime);
+            var start = NormalizeHm(req.StartTime);
+            var end = NormalizeHm(req.EndTime);
+
+            // サーバ側でも必須チェックと簡易整合性チェック
+            if (string.IsNullOrWhiteSpace(recept) || string.IsNullOrWhiteSpace(start) || string.IsNullOrWhiteSpace(end))
+            {
+                return BadRequest(new { ok = false, message = "時刻の形式が不正です。HH:mm または HHmm 形式で入力してください。" });
+            }
+            if (int.TryParse(start, out var si) && int.TryParse(end, out var ei))
+            {
+                if (ei < si)
+                    return BadRequest(new { ok = false, message = "終了時刻は開始時刻より後の時刻である必要があります。" });
+            }
+            if (int.TryParse(recept, out var ri) && int.TryParse(start, out var si2))
+            {
+                if (ri > si2)
+                    return BadRequest(new { ok = false, message = "受付開始時刻は開始時刻より前の時刻である必要があります。" });
+            }
+
+            var evRow = new Gt01KaisaiEvent
+            {
+                KaisaiCd = kaisaiCd,
+                EventKbn = "01",
+                PartnerCd = "101",
+                EventCd = eventCd,
+                EventName = req.EventName ?? "",
+                Nendo = nendo,
+                KaisaiYmd = eventDate.ToString("yyyy/MM/dd"),
+                BranchCd = branchCd,
+                BranchName = null,
+                Location = req.Location,
+                ReceptTime = string.IsNullOrWhiteSpace(recept) ? null : recept,
+                StartTime = string.IsNullOrWhiteSpace(start) ? null : start,
+                EndTime = string.IsNullOrWhiteSpace(end) ? null : end,
+                TrKbn = "1",
+                QrKbn = "1",
+                GroupCd = null
+            };
+
+            try
+            {
+                _db.KaisaiEvents.Add(evRow);
+                await _db.SaveChangesAsync();
+
+                // 作成直後にセッション・TT01_TARGET_EVENT を更新するため SetCurrentEventAsync を呼ぶ
+                await SetCurrentEventAsync(evRow);
+
+                // 戻り値は画面で使いやすい形式（ToDetailVm と同じ構造）
+                return Json(new { ok = true, data = ToDetailVm(evRow) });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { ok = false, message = "DB書き込みエラーが発生しました。", detail = ex.Message });
+            }
+        }
     }
 }

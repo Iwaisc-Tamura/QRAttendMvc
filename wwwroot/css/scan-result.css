@@ -159,7 +159,7 @@ body.event-page .ee-temp-form .ev-row:not(.ev-row-split) {
     /* narrower label column, flexible value column */
     grid-template-columns: 140px 600px 1fr;
     column-gap: 16px;
-    padding: 3px 0;
+    padding: 1px 0;
     align-items: center;
     min-height: 0px;
 }

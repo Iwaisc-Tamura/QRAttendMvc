@@ -84,7 +84,7 @@
                 </div>
 
                 <div class="ee-side">
-                    <div class="ee-login" aria-label="ログイン情報">
+                <div class="ee-login" aria-label="ログイン情報">
                         <div class="ev-login-row">
                             <span class="ev-login-label">ログイン</span>
                             <span class="ev-login-value">@login</span>
@@ -97,6 +97,7 @@
                             <span class="ev-login-label">時刻</span>
                             <span class="ev-login-value">@serverNow.ToString("HH:mm:ss")</span>
                         </div>
+                    @Html.Partial("_NetworkStatus")
                     </div>
                 </div>
             </div>
@@ -115,18 +116,7 @@
                 </div>
             </div>
 
-            <div class="ee-net-status" aria-live="polite" aria-label="通信状況">
-                <div id="netIcon" class="ee-net-icon state-good" aria-hidden="true">
-                    <span class="arc arc-1"></span>
-                    <span class="arc arc-2"></span>
-                    <span class="arc arc-3"></span>
-                    <span class="dot"></span>
-                </div>
-                <div class="ee-net-text">
-                    <div class="ee-net-label">通信状況</div>
-                    <div id="netStatusText" class="ee-net-value">良好</div>
-                </div>
-            </div>
+            <!-- 通信状況は共通部分ビューを使用（右上のログインエリアに表示） -->
         </div>
 
         <div class="ee-input">
@@ -172,8 +162,7 @@
     const lastTime = document.getElementById("lastTime");
     const resultIcon = document.getElementById("resultIcon");
     const btnRelease = document.getElementById("btnRelease");
-    const netIcon = document.getElementById("netIcon");
-    const netStatusText = document.getElementById("netStatusText");
+    // network status elements handled by shared script
 
     const kind = "@kind";
     const serverStart = new Date("@serverNow.ToString("yyyy-MM-ddTHH:mm:ss")");
@@ -184,68 +173,7 @@
     let buzzerGain = null;
     let consecutiveNetworkFailures = 0;
 
-    const networkStates = [
-        { css: "state-good", text: "良好" },
-        { css: "state-unstable", text: "不安定" },
-        { css: "state-disconnected", text: "切断" }
-    ];
-
-    function renderNetworkStatusByClass(cssClass) {
-        if (!netIcon || !netStatusText) return;
-
-        const state = networkStates.find(s => s.css === cssClass) || networkStates[0];
-        netIcon.classList.remove("state-good", "state-unstable", "state-disconnected");
-        netIcon.classList.add(state.css);
-        netStatusText.textContent = state.text;
-    }
-
-    async function checkNetworkStatus() {
-        if (!navigator.onLine) {
-            consecutiveNetworkFailures = Math.max(consecutiveNetworkFailures, 2);
-            renderNetworkStatusByClass("state-disconnected");
-            return;
-        }
-
-        const timeoutMs = 5000;
-        const slowMs = 1200;
-        const controller = new AbortController();
-        const timerId = setTimeout(() => controller.abort(), timeoutMs);
-        const started = performance.now();
-
-        try {
-            const pingUrl = `@Url.Content("~/css/site.css")?t=${Date.now()}`;
-            const res = await fetch(pingUrl, {
-                method: "GET",
-                cache: "no-store",
-                signal: controller.signal,
-                headers: {
-                    "Cache-Control": "no-cache"
-                }
-            });
-
-            const elapsed = performance.now() - started;
-
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-
-            consecutiveNetworkFailures = 0;
-            if (elapsed >= slowMs) {
-                renderNetworkStatusByClass("state-unstable");
-            } else {
-                renderNetworkStatusByClass("state-good");
-            }
-        } catch (e) {
-            consecutiveNetworkFailures += 1;
-            if (consecutiveNetworkFailures >= 2) {
-                renderNetworkStatusByClass("state-disconnected");
-            } else {
-                renderNetworkStatusByClass("state-unstable");
-            }
-        } finally {
-            clearTimeout(timerId);
-        }
-    }
+    // network status handled by shared script: wwwroot/js/network-status.js
 
     function appendLog(code, name, timeText, message) {
         if (!logBody) return;
@@ -309,20 +237,28 @@
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
-            const freq = result === "OK" ? 880 : result === "WARN" ? 660 : 220;
+            const freq = result === "OK" ? 1200 : 220;
             osc.type = "sine";
             osc.frequency.value = freq;
 
             const t0 = ctx.currentTime;
             gain.gain.setValueAtTime(0.0001, t0);
+            
+            // OK時のみ音量を最大に
+            if (result === "OK") {
+                gain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.01);
+            } else {
             gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.01);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+            }
+            
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
 
             osc.connect(gain);
             gain.connect(ctx.destination);
 
             osc.start(t0);
-            osc.stop(t0 + 0.13);
+            osc.stop(t0 + 0.33);
+
             osc.onended = () => {
                 try { ctx.close(); } catch (e) {}
             };
@@ -470,14 +406,24 @@
         const payload = {
             code: payloadCode,
             kind: kind,
-            kaisaiCd: overrideKaisai || "@kaisaiCd"
+            // 常に画面で選択された開催コード（セッション値）を優先する。
+            // 仮QR内のイベントコードを kaisaiCd に持たせると照合に失敗するため送らない。
+            kaisaiCd: "@kaisaiCd"
         };
 
         const res = await fetch('@Url.Action("Record", "Scan")', {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "X-Requested-With": "XMLHttpRequest"
+            },
             body: JSON.stringify(payload)
         });
+
+        if (res.status === 401) {
+            window.location.href = '@Url.Action("SessionTimeout", "Home")';
+            return;
+        }
 
         const data = await res.json();
         const t = data.time ? data.time.slice(0, 2) + ":" + data.time.slice(2, 4) : "";
@@ -523,9 +469,15 @@
 
     updateLayoutClock();
     setInterval(updateLayoutClock, 1000);
-
-    checkNetworkStatus();
-    setInterval(checkNetworkStatus, 10000);
+</script>
+<script>
+    // 共通ネットワークスクリプト
+    (function () {
+        var s = document.createElement('script');
+        s.src = '/js/network-status.js';
+        s.defer = true;
+        document.head.appendChild(s);
+    })();
 </script>
 </body>
 </html>

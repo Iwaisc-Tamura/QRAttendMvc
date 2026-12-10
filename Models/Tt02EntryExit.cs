@@ -38,5 +38,8 @@ namespace QRAttendMvc.Models
 
         /// <summary>更新時刻</summary>
         public DateTime? UTimeStamp { get; set; }
+
+        /// <summary>正規作業員ID以外の仮作業員IDを保存する列（TEMP_EMPLOYEE_CD）</summary>
+        public string? TempEmployeeCd { get; set; }
     }
 }

@@ -691,7 +691,7 @@ body.index-attende {
     /* 上段 */
     body.index-attende .ee-top {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 210px;
+        grid-template-columns: minmax(0, 1fr) 230px; /* 右側のログイン領域を 230px に調整 */
         gap: 4px 12px;
         padding-bottom: 2px;
         margin-bottom: 2px;
@@ -702,8 +702,8 @@ body.index-attende {
     /* ログイン情報 */
     body.index-attende .ee-side {
         justify-self: end;
-        min-width: 210px;
-        max-width: 210px;
+        min-width: 210px; /* 最小幅を 210px に調整 */
+        max-width: 230px; /* 最大幅を 230px に調整 */
         margin-top: 0;
     }
 
@@ -716,7 +716,7 @@ body.index-attende {
         body.index-attende .ee-login .ev-login-row,
         body.index-attende .ev-login-row {
             display: grid !important;
-            grid-template-columns: 56px 148px !important;
+            grid-template-columns: 60px 166px !important; /* ラベルと値の列幅を 56px / 170px に調整 */
             column-gap: 6px !important;
             align-items: center !important;
             justify-content: end !important;
@@ -730,12 +730,76 @@ body.index-attende {
 
         body.index-attende .ee-login .ev-login-value,
         body.index-attende .ev-login-value {
-            width: 148px;
+            width: 170px; /* 表示領域を 170px に合わせる */
             text-align: right !important;
             white-space: nowrap;
             overflow: hidden;
             line-height: 1.25;
         }
+
+/* allow network icon to overflow when space is tight */
+body.index-attende .ee-login .ev-login-value {
+    overflow: visible !important;
+}
+
+/* ensure net icon is visible and not collapsed */
+body.index-attende .ee-login .ee-net-icon,
+body.index-attende .ee-net-icon {
+    display: inline-block !important;
+    vertical-align: middle;
+    width: 28px !important;
+    height: 28px !important;
+}
+
+/* ネットワークアイコンの描画（entryexit-batch.css から抜粋）
+   AttendeeSearch では entryexit-batch.css を読み込んでいないため
+   ここに最低限のスタイルを置いてアイコンが表示されるようにする */
+.ee-net-status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 280px;
+  justify-content: flex-end;
+}
+
+.ee-net-icon {
+  /* match entryexit-batch styling so icon size equals other screens */
+  position: relative;
+  width: 50px;
+  height: 34px;
+  box-sizing: content-box;
+}
+
+.ee-net-icon .arc {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  border: 3px solid currentColor;
+  border-bottom: none;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-top-left-radius: 999px;
+  border-top-right-radius: 999px;
+}
+.ee-net-icon .arc-1 { width: 14px; height: 8px; }
+.ee-net-icon .arc-2 { width: 26px; height: 14px; }
+.ee-net-icon .arc-3 { width: 38px; height: 20px; }
+.ee-net-icon .dot {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ee-net-icon.state-good { color: #1e88e5; }
+.ee-net-icon.state-unstable { color: #f4b400; }
+.ee-net-icon.state-disconnected { color: #e53935; }
 
     /* イベント情報 */
     body.index-attende .as-event-header {
@@ -916,7 +980,7 @@ body.index-attende {
         margin-top: 2px;
         border: 1px solid #d7d7d7;
         height: 390px;
-        min-height: 260px;
+        /* min-height removed to avoid clipping footer buttons on small viewports */
         max-height: none;
         overflow-y: auto;
         padding-bottom: 0;

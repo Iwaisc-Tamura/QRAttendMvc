@@ -21,6 +21,13 @@ namespace QRAttendMvc.Controllers
             return View(); // Views/Home/Index.cshtml
         }
 
+        [HttpGet]
+        public IActionResult SessionTimeout()
+        {
+            HttpContext.Session.Clear();
+            return View();
+        }
+
         // ② 「イベント選択」押下ログ（フル項目、無いものはnull）
         public async Task<IActionResult> GoEventSelection()
         {
