@@ -17,13 +17,20 @@
     string workerId = Context.Request.Query["workerId"].ToString();
     string birthDate = Context.Request.Query["birthDate"].ToString();
     string filter = Context.Request.Query["filter"].ToString();
+    bool isTraining = ViewBag.IsTraining == true;
+    string participantType = Context.Request.Query["participantType"].ToString();
+    string rosterFilter = Context.Request.Query["rosterFilter"].ToString();
 
+    if (isTraining && !Context.Request.Query.ContainsKey("filter"))
+    {
+        filter = Context.Request.Query["filterCondition"].ToString();
+    }
     if (string.IsNullOrEmpty(filter))
     {
         filter = "1";
     }
-
     string login = ViewBag.LoginText as string ?? "";
+    string? searchError = ViewBag.SearchError as string;
 
     // 検索実行判定
     bool hasSearched =
@@ -68,7 +75,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 
-<body class="index-attende">
+<body class="index-attende @(isTraining ? "index-attende-training" : "")">
     <!-- ===== ヘッダー（master風） ===== -->
     <header class="as-header">
         <div class="as-tab">検索</div>
@@ -146,7 +153,7 @@
                 </div>
 
                 <div class="as-field">
-                    <label class="as-label">会社名</label>
+                    <label class="as-label">@(isTraining ? "所属名／会社名" : "会社名")</label>
                     <input name="companyName" value="@companyName" class="as-input" />
                 </div>
 
@@ -174,17 +181,17 @@
             <!-- 2段目：作業員名（カナ）姓／名／作業員ID／生年月日 -->
             <div class="as-grid as-grid-2">
                 <div class="as-field">
-                    <label class="as-label">作業員名（カナ）</label>
+                    <label class="as-label">@(isTraining ? "氏名（カナ）" : "作業員名（カナ）")</label>
                     <input name="workerKana" value="@workerKana" class="as-input" />
                 </div>
 
                 <div class="as-field">
-                    <label class="as-label">作業員名</label>
+                    <label class="as-label">@(isTraining ? "氏名" : "作業員名")</label>
                     <input name="workerName" value="@workerName" class="as-input" />
                 </div>
 
                 <div class="as-field">
-                    <label class="as-label">作業員ID</label>
+                    <label class="as-label">@(isTraining ? "ID（社員コード／作業員コード）" : "作業員ID")</label>
                     <input name="workerId" value="@workerId" class="as-input" />
                 </div>
 
@@ -194,22 +201,51 @@
                            value="@birthDate" class="as-input as-birth" autocomplete="off" />
                 </div>
                 <div class="as-field">
-                    <label class="as-label">絞り込み条件</label>
-                    <select name="filter" class="as-input">
+                    <label for="filter" class="as-label">絞り込み条件</label>
+                    <select id="filter" name="filter" class="as-input">
                         <option value="1" selected="@(filter=="1")">入場のみ、又は入退場記録あり</option>
                         <option value="2" selected="@(filter=="2")">入場・退場記録あり</option>
                         <option value="3" selected="@(filter=="3")">入場記録のみあり（退場記録なし）</option>
                         <option value="4" selected="@(filter=="4")">従業員情報マスタに登録あり</option>
+                        @if (isTraining)
+                        {
+                            <option value="5" selected="@(filter == "5")">受講名簿あり（名簿外の入退場記録含む）</option>
+                        }
                     </select>
                 </div>
             </div>
+            @if (isTraining)
+            {
+                <div class="as-training-filters">
+                <div class="as-training-participant">
+                    <label for="rosterFilter" class="as-label">受講名簿</label>
+                    <select id="rosterFilter" name="rosterFilter" class="as-input">
+                        <option value="" selected="@(rosterFilter is not ("listed" or "unlisted"))">条件なし</option>
+                        <option value="listed" selected="@(rosterFilter == "listed")">受講名簿にあり</option>
+                        <option value="unlisted" selected="@(rosterFilter == "unlisted")">受講名簿になし</option>
+                    </select>
+                </div>
+                <div class="as-training-participant">
+                    <label for="participantType" class="as-label">従業員／作業員</label>
+                    <select id="participantType" name="participantType" class="as-input">
+                        <option value="all" selected="@(participantType != "employee" && participantType != "worker")">従業員／作業員</option>
+                        <option value="employee" selected="@(participantType == "employee")">従業員のみ</option>
+                        <option value="worker" selected="@(participantType == "worker")">作業員のみ</option>
+                    </select>
+                </div>
+                </div>
+            }
         </form>
 
 
-        @if (!hasSearched)
+        @if (searchError != null)
+        {
+            <div class="as-hint as-hint-left" role="alert" style="color:red">@searchError</div>
+        }
+        else if (!hasSearched)
         {
             <div class="as-hint">
-                検索条件を入力して「検索」を押してください。（未入力のまま検索すると全件表示します）
+                検索条件を入力して「検索」を押してください。（検索結果が1,000件を超える場合は表示できません）
             </div>
         }
         else
@@ -230,6 +266,12 @@
             </div>
         }
         <!-- ===== 一覧 ===== -->
+        @if (isTraining)
+        {
+            <partial name="_TrainingResults" model="Model" />
+        }
+        else
+        {
         <section class="as-tablewrap">
             <table class="as-table">
                 <thead>
@@ -307,10 +349,11 @@
                 </tbody>
             </table>
         </section>
+        }
 
         <!-- ===== 操作ボタン ===== -->
         <section class="as-footer">
-            @if (hasSearched)
+            @if (hasSearched && searchError == null)
             {
                 <a asp-action="Export"
                    asp-all-route-data="@(Context.Request.Query.ToDictionary(

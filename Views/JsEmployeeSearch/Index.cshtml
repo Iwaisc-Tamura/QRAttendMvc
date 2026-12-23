@@ -1,0 +1,152 @@
+@model IEnumerable<QRAttendMvc.Models.Gm06JsEmployee>
+@{
+    Layout = null;
+    const string title = "社員検索";
+    var kind = (string)ViewBag.Kind;
+    var searched = (bool)ViewBag.Searched;
+    var query = Context.Request.Query;
+    var now = DateTime.Now;
+    var weekday = "日月火水木金土"[(int)now.DayOfWeek];
+}
+
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@title</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>
+        body.index-employee .es-js-search .es-grid-1 {
+            grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr) minmax(160px, 2fr) 78px 78px;
+        }
+        body.index-employee .es-js-search .es-grid-2 {
+            grid-template-columns: repeat(2, 250px);
+        }
+        .es-js-search .es-input { box-sizing: border-box; }
+        .es-js-search .es-label { display: block; }
+        .es-js-search .es-row { cursor: pointer; }
+        .es-js-search .es-footer .es-btn-back { text-align: center; }
+        .es-js-search .es-btn:disabled { opacity: .55; cursor: default; }
+    </style>
+</head>
+<body class="index-employee">
+    <header class="es-header">
+        <div class="es-tab">検索</div>
+        <div class="es-title">@title</div>
+    </header>
+    <main class="es-container es-js-search">
+        <div class="ee-top">
+            <form asp-action="Index" method="get" class="es-form">
+                <input type="hidden" name="searched" value="true" />
+                <input type="hidden" name="kind" value="@kind" />
+                <div class="es-grid es-grid-1">
+                    <div class="es-field">
+                        <label class="es-label" for="employeeCd">社員コード</label>
+                        <input class="es-input" id="employeeCd" name="employeeCd" value="@query["employeeCd"]" />
+                    </div>
+                    <div class="es-field">
+                        <label class="es-label" for="departmentCd">所属コード</label>
+                        <input class="es-input" id="departmentCd" name="departmentCd" value="@query["departmentCd"]" />
+                    </div>
+                    <div class="es-field">
+                        <label class="es-label" for="departmentName">所属名</label>
+                        <input class="es-input" id="departmentName" name="departmentName" value="@query["departmentName"]" />
+                    </div>
+                    <div class="es-field es-action"><button class="es-btn es-btn-search" type="submit">検索</button></div>
+                    <div class="es-field es-action"><a asp-action="Index" asp-route-kind="@kind" class="es-btn es-btn-search">クリア</a></div>
+                </div>
+                <div class="es-grid es-grid-2">
+                    <div class="es-field">
+                        <label class="es-label" for="employeeNameKana">社員名（カナ）</label>
+                        <input class="es-input" id="employeeNameKana" name="employeeNameKana" value="@query["employeeNameKana"]" />
+                    </div>
+                    <div class="es-field">
+                        <label class="es-label" for="employeeName">社員名</label>
+                        <input class="es-input" id="employeeName" name="employeeName" value="@query["employeeName"]" />
+                    </div>
+                </div>
+            </form>
+            <div class="ee-side">
+                <div class="ee-login" aria-label="ログイン情報">
+                    <div class="ev-login-row"><span class="ev-login-label">ログイン</span><span class="ev-login-value">@ViewBag.LoginText</span></div>
+                    <div class="ev-login-row"><span class="ev-login-label">日付</span><span class="ev-login-value">@now.ToString("yyyy/MM/dd") (@weekday)</span></div>
+                    <div class="ev-login-row"><span class="ev-login-label">時刻</span><span class="ev-login-value">@now.ToString("HH:mm:ss")</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="es-hint">
+            @if (!searched)
+            {
+                <text>検索条件を入力して「検索」を押してください。（未入力のまま検索すると全件表示します）</text>
+            }
+            else if (!Model.Any())
+            {
+                <text>対象がありません。</text>
+            }
+            else
+            {
+                <text>対象件数：@Model.Count().ToString("N0") 件</text>
+            }
+        </div>
+        <section class="es-tablewrap">
+            <table class="es-table">
+                <thead>
+                    <tr><th>社員コード</th><th>所属コード</th><th>所属名</th><th>社員名</th><th>社員名（カナ）</th></tr>
+                </thead>
+                <tbody id="jsEmployeeResults">
+                    @foreach (var employee in Model)
+                    {
+                        var name = $"{employee.FamilyName} {employee.FirstName}".Trim();
+                        var kana = $"{employee.FamilyNameKana} {employee.FirstNameKana}".Trim();
+                        <tr class="es-row" tabindex="0" data-code="@employee.SyainNo">
+                            <td>@employee.SyainNo</td><td>@employee.BusyoCd</td><td title="@employee.BusyoName">@employee.BusyoName</td><td title="@name">@name</td><td title="@kana">@kana</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+        <form asp-controller="Scan" asp-action="TempInput" method="get" class="es-footer" id="jsEmployeeSelection">
+            <input type="hidden" name="kind" value="@kind" />
+            <input type="hidden" name="jsEmployeeCd" id="selectedJsEmployee" />
+            <button type="submit" class="es-btn es-btn-search es-btn-select" id="selectJsEmployee" disabled>選択</button>
+            <a asp-controller="Scan" asp-action="TempInput" asp-route-kind="@kind" class="es-btn es-btn-back"><span>入退場登録画面<br />に戻る</span></a>
+        </form>
+    </main>
+    <script>
+        const results = document.getElementById("jsEmployeeResults");
+        const selection = document.getElementById("jsEmployeeSelection");
+        const selectedCode = document.getElementById("selectedJsEmployee");
+        const selectButton = document.getElementById("selectJsEmployee");
+        let selectedRow = null;
+
+        function pickRow(row) {
+            selectedRow?.classList.remove("is-selected");
+            row.classList.add("is-selected");
+            selectedRow = row;
+            selectedCode.value = row.dataset.code;
+            selectButton.disabled = false;
+        }
+
+        results.addEventListener("click", event => {
+            const row = event.target.closest("tr[data-code]");
+            if (row) pickRow(row);
+        });
+        results.addEventListener("dblclick", event => {
+            const row = event.target.closest("tr[data-code]");
+            if (row) {
+                pickRow(row);
+                selection.requestSubmit();
+            }
+        });
+        results.addEventListener("keydown", event => {
+            const row = event.target.closest("tr[data-code]");
+            if (row && (event.key === "Enter" || event.key === " ")) {
+                event.preventDefault();
+                pickRow(row);
+                selectButton.focus();
+            }
+        });
+    </script>
+</body>
+</html>

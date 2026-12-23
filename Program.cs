@@ -33,8 +33,8 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();
 
-// ★ デバッグ：URLパラメータ p1=支店コード(5桁), p2=社員コード(5桁) をセッションへ反映（localhostのみ）
-//    - パラメータが無い場合は appsettings.Development.json の DebugLogin を使用
+// URLパラメータ p1=支店コード(5桁), p2=社員コード(5桁) をセッションへ反映
+//    - localhost では、パラメータもセッションのログイン情報も無い場合のみ DebugLogin を使用
 //    - 桁数/形式が不正な場合はセッションを設定しない（ガード）
 app.Use(async (context, next) =>
 {
@@ -62,7 +62,9 @@ app.Use(async (context, next) =>
                 context.Session.SetString("DEBUG_LOGIN_ERROR", "URLパラメータ(p1/p2)が不正です。支店コードは5桁数字、社員コードは5桁英数字で指定してください。");
             }
         }
-        else if (context.Request.Host.Host == "localhost")
+        else if (context.Request.Host.Host == "localhost" &&
+                 string.IsNullOrEmpty(context.Session.GetString("BRANCH_CD")) &&
+                 string.IsNullOrEmpty(context.Session.GetString("EMPLOYEE_CD")))
         {
             // 開発時の初期値（appsettings.Development.json）
             var dbgBranch = app.Configuration["DebugLogin:BranchCd"] ?? "";

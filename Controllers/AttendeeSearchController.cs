@@ -12,10 +12,12 @@ using System.Diagnostics;
 
 namespace QRAttendMvc.Controllers
 {
-    public class AttendeeSearchController : BaseController
+    public partial class AttendeeSearchController : BaseController
     {
         private readonly AppDbContext _db;
         private const string SessionKeyCurrentKaisaiCd = "CurrentKaisaiCd";
+        private const int SearchResultLimit = 1000;
+        private const string SearchLimitMessage = "検索結果が1,000件を超えています。検索条件を絞り込んで再検索してください。";
 
         public AttendeeSearchController(IActionLogService logService, AppDbContext db)
             : base(logService)
@@ -40,7 +42,9 @@ namespace QRAttendMvc.Controllers
             string? includeSecond,      // ★Viewのcheckbox（name="includeSecond"）を吸収
             bool? searched,
             string? sort,
-            string? dir)
+            string? dir,
+            string? participantType,
+            string? rosterFilter)
         {
             // -------------------------
             // セッション：開催コード
@@ -83,8 +87,20 @@ namespace QRAttendMvc.Controllers
             // 初回表示は空
             // -------------------------
             var hasSearched = searched.GetValueOrDefault();
+            ViewBag.IsTraining = IsTrainingInquiry;
             if (!hasSearched)
                 return View(Enumerable.Empty<AttendeeSearchRow>());
+
+            if (IsTrainingInquiry)
+            {
+                var trainingRows = await SearchTrainingAsync(companyKana, companyName, workerKana, workerName,
+                    workerId, birthDate, filter ?? filterCondition, primeOffice, includeSecond, participantType, sort, dir, rosterFilter);
+                if (trainingRows.Count > SearchResultLimit)
+                    return SearchLimitView();
+
+                ViewBag.ResultCount = trainingRows.Count;
+                return View(trainingRows);
+            }
 
             // CSV直叩き防止（searched=true を要求）ボタンが押せないから不要
             //if (searched != true)
@@ -128,7 +144,7 @@ namespace QRAttendMvc.Controllers
             // -------------------------
             // SP実行（DbSet<AttendeeSearchSpRow>）
             // -------------------------
-            var list = await _db.AttendeeSearchSpRows
+            var list = await ReadSafetyResultsAsync(_db.AttendeeSearchSpRows
                 .FromSqlRaw(
                     "EXEC sp_EntryExit_Inquiry " +
                     "@KAISAI_CD,@COMPANY_NAME_KANA,@COMPANY_NAME,@EMPLOYEE_NAME_KANA,@EMPLOYEE_NAME,@EMPLOYEE_CD,@BIRTH_YMD,@FILTERCONDITION,@PRIMEOFFICE",
@@ -143,8 +159,10 @@ namespace QRAttendMvc.Controllers
                     new SqlParameter("@FILTERCONDITION", SqlDbType.Char, 1) { Value = spFilterCondition },
                     new SqlParameter("@PRIMEOFFICE", SqlDbType.Char, 1) { Value = spPrimeOffice ?? "9" }
                 )
-                .AsNoTracking()
-                .ToListAsync();
+                .AsNoTracking());
+
+            if (list.Count > SearchResultLimit)
+                return SearchLimitView();
 
             // -------------------------
             // 表示用 rows へ変換（AttendeeSearchRow.cs は“新規登録版”を使用）
@@ -185,7 +203,7 @@ namespace QRAttendMvc.Controllers
         // =========================
         // GET: /AttendeeSearch/Export
         // =========================
-        public async Task<FileResult> Export(
+        public async Task<IActionResult> Export(
             string? companyKana,
             string? companyName,
             string? workerKana,
@@ -198,7 +216,9 @@ namespace QRAttendMvc.Controllers
             string? includeSecond,
             bool? searched,
             string? sort,
-            string? dir)
+            string? dir,
+            string? participantType,
+            string? rosterFilter)
         {
             if (searched != true)
             {
@@ -207,6 +227,16 @@ namespace QRAttendMvc.Controllers
                     .ToArray();
 
                 return File(readmeBytes, "text/plain", "readme.txt");
+            }
+
+            if (IsTrainingInquiry)
+            {
+                var trainingRows = await SearchTrainingAsync(companyKana, companyName, workerKana, workerName,
+                    workerId, birthDate, filter ?? filterCondition, primeOffice, includeSecond, participantType, sort, dir, rosterFilter);
+                if (trainingRows.Count > SearchResultLimit)
+                    return BadRequest(SearchLimitMessage);
+
+                return ExportTraining(trainingRows);
             }
 
             var kaisaiCd = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd) ?? "";
@@ -235,7 +265,7 @@ namespace QRAttendMvc.Controllers
             var birthYmd = NormalizeBirthDateToYmd8(birthDate) ?? "";
             var kana = NormalizeKanaToWide(workerKana ?? "");
 
-            var list = await _db.AttendeeSearchSpRows
+            var list = await ReadSafetyResultsAsync(_db.AttendeeSearchSpRows
                 .FromSqlRaw(
                     "EXEC sp_EntryExit_Inquiry " +
                     "@KAISAI_CD,@COMPANY_NAME_KANA,@COMPANY_NAME,@EMPLOYEE_NAME_KANA,@EMPLOYEE_NAME,@EMPLOYEE_CD,@BIRTH_YMD,@FILTERCONDITION,@PRIMEOFFICE",
@@ -250,8 +280,10 @@ namespace QRAttendMvc.Controllers
                     new SqlParameter("@FILTERCONDITION", SqlDbType.Char, 1) { Value = spFilterCondition },
                     new SqlParameter("@PRIMEOFFICE", SqlDbType.Char, 1) { Value = spPrimeOffice ?? "9" }
                 )
-                .AsNoTracking()
-                .ToListAsync();
+                .AsNoTracking());
+
+            if (list.Count > SearchResultLimit)
+                return BadRequest(SearchLimitMessage);
 
             var rows = list.Select(x => new AttendeeSearchRow
             {
@@ -322,6 +354,24 @@ namespace QRAttendMvc.Controllers
         /// SPが 0/1/9 等どれを期待しているかに合わせてここだけ差し替えればOK。
         /// 現状は includeSecond=true なら "1"、false なら "0"。
         /// </summary>
+        private ViewResult SearchLimitView()
+        {
+            ViewBag.SearchError = SearchLimitMessage;
+            return View("Index", Enumerable.Empty<AttendeeSearchRow>());
+        }
+
+        private static async Task<List<AttendeeSearchSpRow>> ReadSafetyResultsAsync(IQueryable<AttendeeSearchSpRow> query)
+        {
+            var rows = new List<AttendeeSearchSpRow>();
+            await foreach (var row in query.AsAsyncEnumerable())
+            {
+                rows.Add(row);
+                if (rows.Count > SearchResultLimit)
+                    break;
+            }
+            return rows;
+        }
+
         private static string MapPrimeOfficeToSp(bool includeSecond)
         {
             return includeSecond ? "9" : "1";

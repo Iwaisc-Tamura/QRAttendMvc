@@ -187,7 +187,7 @@
             <form asp-action="GoToBatch" method="post">
                 <input type="hidden" name="mode" value="IN" />
                 <button type="submit" id="btnBatchIn" class="ev-btn ev-btn-blue" disabled>
-                    入場登録<br />（一括）
+                    入場登録<br />（通常）
                 </button>
             </form>
 
@@ -201,7 +201,7 @@
             <form asp-action="GoToBatch" method="post">
                 <input type="hidden" name="mode" value="OUT" />
                 <button type="submit" id="btnBatchOut" class="btn ev-btn ev-btn-orange" disabled>
-                    退場登録<br />（一括）
+                    退場登録<br />（通常）
                 </button>
             </form>
 
@@ -271,6 +271,7 @@
 
     <script>
         const autoSelected = @((autoSelected) ? "true" : "false");
+        const isTraining = @(ViewBag.IsTraining == true ? "true" : "false");
         const preloaded = @Html.Raw(preloadedJson);
         const selected = @Html.Raw(selectedJson);
 
@@ -340,11 +341,15 @@
             btnTempOut.disabled = false;
         }
 
-        async function decide(divisionCode, startTime) {
+        async function decide(divisionCode, startTime, kaisaiCd) {
             clearDetail();
             const fd = new FormData();
-            fd.append("divisionCode", divisionCode);
-            fd.append("startTime", startTime);
+            if (kaisaiCd) {
+                fd.append("kaisaiCd", kaisaiCd);
+            } else {
+                fd.append("divisionCode", divisionCode);
+                fd.append("startTime", startTime);
+            }
 
             const res = await fetch('@Url.Action("Decide", "EventSelection")', { method: "POST", body: fd });
             if (!res.ok) {
@@ -353,6 +358,7 @@
             }
             const info = await res.json();
             setDetail(info);
+            return info;
         }
 
         function setSelectOptions(selectEl, options, placeholder = "選択してください") {
@@ -383,6 +389,43 @@
                 startSelect.value = selected.startTime ?? "";
                 setFixedSelect(startSelect, true);
             }
+        }
+
+        function initTraining() {
+            setSelectOptions(divisionSelect, preloaded.map(e => ({
+                value: e.kaisaiCd,
+                text: `${e.eventCd ?? ""} ${e.eventName ?? ""}`.trim()
+            })));
+            divisionSelect.value = defaultKaisaiCd;
+
+            function setStartTime(event) {
+                const time = event?.startTime ?? "";
+                setSelectOptions(startSelect, time ? [{ value: time, text: time }] : [], " ");
+                startSelect.value = time;
+                setFixedSelect(startSelect, true);
+            }
+
+            setStartTime(selected);
+            setDetail(selected);
+
+            divisionSelect.addEventListener('change', async () => {
+                if (!divisionSelect.value) {
+                    clearDetail();
+                    branchDisplay.textContent = "";
+                    setStartTime(null);
+                    return;
+                }
+
+                divisionSelect.disabled = true;
+                setStartTime(null);
+                branchDisplay.textContent = "";
+                try {
+                    const info = await decide(null, null, divisionSelect.value);
+                    setStartTime(info);
+                } finally {
+                    divisionSelect.disabled = false;
+                }
+            });
         }
 
         function initMulti() {
@@ -488,6 +531,8 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (autoSelected) {
                 initAutoSelected();
+            } else if (isTraining && preloaded.length > 0) {
+                initTraining();
             } else {
                 initMulti();
             }

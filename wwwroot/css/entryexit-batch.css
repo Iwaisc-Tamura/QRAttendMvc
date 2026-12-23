@@ -338,6 +338,7 @@ body.event-page .ee-login .ee-net-icon {
 
 .ee-log-table {
   width: 100%;
+  min-width: 36rem;
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 14px;
@@ -356,29 +357,23 @@ body.event-page .ee-login .ee-net-icon {
   z-index: 1;
   background: #f7f7f7;
   font-weight: 800;
-}
-
-.ee-log-table th:nth-child(1),
-.ee-log-table td:nth-child(1) {
-  width: 15%;
   white-space: nowrap;
 }
 
-.ee-log-table th:nth-child(2),
-.ee-log-table td:nth-child(2) {
-  width: 20%;
-}
+.ee-log-table .ee-log-type { width: 5.5rem; }
+.ee-log-table .ee-log-code { width: 8rem; }
+.ee-log-table .ee-log-name { width: 32%; }
+.ee-log-table .ee-log-time { width: 4.75rem; }
 
-.ee-log-table th:nth-child(3),
-.ee-log-table td:nth-child(3) {
-  width: 10%;
-  white-space: nowrap;
-}
-
-.ee-log-table th:nth-child(4),
+.ee-log-table td:nth-child(1),
+.ee-log-table td:nth-child(2),
 .ee-log-table td:nth-child(4) {
-  width: 55%;
-  word-break: break-word;
+  white-space: nowrap;
+}
+
+.ee-log-table td:nth-child(3),
+.ee-log-table td:nth-child(5) {
+  overflow-wrap: anywhere;
 }
 
 .ee-log {
