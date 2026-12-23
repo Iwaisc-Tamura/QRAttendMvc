@@ -8,6 +8,7 @@
     string kaisaiCd = ViewBag.CurrentKaisaiCd as string ?? "";
     string login = ViewBag.LoginDisplay as string ?? "XXXXXX";
     var ev = ViewBag.Event as Gt01KaisaiEvent ?? new Gt01KaisaiEvent();
+    var showJsEmployee = Context.Session.GetString("EVENT_KBN") is "10" or "11";
 
     var serverNow = DateTime.Now;
     var w = new[] { "日", "月", "火", "水", "木", "金", "土" };
@@ -16,6 +17,7 @@
     // テスト用  start 2026.02.20 Takada
     var selected = Context.Request.Query["COOPERATE_CD"].ToString();
     var selectedEmployeeCd = Context.Request.Query["EMPLOYEE_CD"].ToString();
+    var selectedJsEmployeeCd = showJsEmployee ? Context.Request.Query["jsEmployeeCd"].ToString() : "";
     // テスト用  end   2026.02.20 Takada
 
     ViewData["Title"] = title;
@@ -144,6 +146,88 @@
             opacity: .55;
             pointer-events: none;
         }
+
+        .ee-temp-participants.has-js-employee {
+            display: grid;
+            grid-template-columns: minmax(0, 3fr) minmax(330px, 2fr);
+            column-gap: 16px;
+            align-items: start;
+        }
+
+        .ee-temp-participants .ev-label {
+            position: relative;
+            padding-left: 1.15em;
+        }
+
+        .ee-required-mark {
+            color: #b02a37;
+            font-weight: 700;
+        }
+
+        .ee-temp-participants .ee-required-mark {
+            position: absolute;
+            left: 0;
+        }
+
+        .ee-temp-form:not([data-registration-target="worker"]) .ee-worker-required,
+        .ee-temp-form:not([data-registration-target="employee"]) .ee-employee-required {
+            display: none;
+        }
+
+        body.event-page .ee-temp-form .has-js-employee > .ev-form > .ev-row:not(.ev-row-split) {
+            grid-template-columns: 140px minmax(0, 600px);
+        }
+
+        body.event-page .ee-temp-form .ee-js-employee .ev-row:not(.ev-row-split) {
+            grid-template-columns: 85px minmax(0, 1fr);
+            column-gap: 8px;
+        }
+
+        @@media (width > 1000px) {
+            .ee-temp-participants.has-js-employee > .ev-form {
+                display: contents;
+            }
+
+            .ee-temp-participants.has-js-employee > .ev-form > .ev-row {
+                grid-column: 1;
+            }
+
+            .ee-js-employee {
+                display: grid;
+                grid-column: 2;
+                grid-row: 2 / span 3;
+                grid-template-rows: subgrid;
+                align-self: stretch;
+            }
+        }
+
+        .ee-js-employee .ev-label {
+            color: #b02a37;
+        }
+
+        .ee-js-employee .ev-field > .ev-selectlike.ev-readonly.ev-underline {
+            width: 100% !important;
+            min-width: 0;
+            max-width: 9em;
+        }
+
+        .ee-js-employee #jsDepartmentName {
+            max-width: none;
+        }
+
+        @@media (max-width: 1000px) {
+            .ee-temp-participants.has-js-employee {
+                grid-template-columns: minmax(0, 1fr);
+                row-gap: 16px;
+            }
+        }
+
+        @@media (max-width: 520px) {
+            body.event-page .ee-temp-form .has-js-employee > .ev-form > .ev-row:not(.ev-row-split) {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
         /* QRステータス表示 */
         .ee-qr-status {
             display: inline-block;
@@ -215,10 +299,11 @@
             </div>
 
             <!-- 臨時入力を EventSelection と同様に縦並びに変更 -->
-            <div class="ee-temp-form">
+            <div class="ee-temp-form" id="tempRegistrationForm" data-registration-target="@(showJsEmployee ? "" : "worker")">
+                <div class="ee-temp-participants @(showJsEmployee ? "has-js-employee" : "")">
                 <div class="ev-form">
                     <div class="ev-row">
-                        <div class="ev-label">仮作業員ID</div>
+                        <div class="ev-label"><span class="ee-required-mark ee-worker-required">＊</span>仮作業員ID</div>
                         <div class="ev-field">
                             <!-- 非入力（下線表示）、フォーカス不可 -->
                             <input id="tempWorkerId" class="ev-selectlike ev-readonly ev-underline" readonly tabindex="-1" aria-hidden="true" />
@@ -226,7 +311,7 @@
                     </div>
 
                     <div class="ev-row">
-                        <div class="ev-label">作業員ID</div>
+                        <div class="ev-label"><span class="ee-required-mark ee-worker-required">＊</span>作業員ID</div>
                         <div class="ev-field">
                             <!-- 非入力（下線表示）、フォーカス不可 -->
                             <input id="scanInput" class="ev-selectlike ev-readonly ev-underline" readonly tabindex="-1" aria-hidden="true" />
@@ -235,7 +320,7 @@
                     </div>
 
                     <div class="ev-row">
-                        <div class="ev-label">協力会社コード</div>
+                        <div class="ev-label"><span class="ee-required-mark ee-worker-required">＊</span>協力会社コード</div>
                         <div class="ev-field">
                             <input id="companyCd" class="ev-selectlike ev-readonly ev-underline" readonly tabindex="-1" aria-hidden="true" />
                             <button id="btnCompanySearch" class="btn btn-primary ee-btn ee-btn-back ee-btn-small btn-search" type="button" aria-label="会社検索">会社検索</button>
@@ -257,7 +342,7 @@
                     </div>
 
                     <div class="ev-row">
-                        <div class="ev-label">作業員名カナ</div>
+                        <div class="ev-label"><span class="ee-required-mark">＊</span>作業員名カナ</div>
                         <div class="ev-field name-split">
                             <input id="workerFamilyKana" class="form-control name-split-input" placeholder="姓（カナ）" inputmode="kana" lang="ja" autocomplete="off" />
                             <input id="workerFirstKana" class="form-control name-split-input" placeholder="名（カナ）" inputmode="kana" lang="ja" autocomplete="off" />
@@ -265,7 +350,7 @@
                     </div>
 
                     <div class="ev-row">
-                        <div class="ev-label">作業員名</div>
+                        <div class="ev-label"><span class="ee-required-mark">＊</span>作業員名</div>
                         <div class="ev-field name-split">
                             <input id="workerFamilyName" class="form-control name-split-input" placeholder="姓" lang="ja" autocomplete="off" />
                             <input id="workerFirstName" class="form-control name-split-input" placeholder="名" lang="ja" autocomplete="off" />
@@ -307,7 +392,7 @@
                     }
 
                     <div class="ev-row">
-                        <div class="ev-label">事由</div>
+                        <div class="ev-label"><span class="ee-required-mark">＊</span>事由</div>
                         <div class="ev-field">
                             <select id="reason" class="form-control" style="height: 18px;">
                                 <option value="">(選択必須)</option>
@@ -315,9 +400,39 @@
                                 <option value="E2">E2：従事者証未発行</option>
                                 <option value="E3">E3：会社代表または、営業担当者</option>
                                 <option value="E4">E4：QRコード読み取り不可</option>
+                                @if (showJsEmployee)
+                                {
+                                    <option value="E9" selected>E9：その他</option>
+                                }
                             </select>
                         </div>
                     </div>
+                </div>
+
+                @if (showJsEmployee)
+                {
+                    <div class="ee-js-employee">
+                        <div class="ev-row">
+                            <label class="ev-label" for="jsEmployeeCode"><span class="ee-required-mark ee-employee-required">＊</span>社員コード</label>
+                            <div class="ev-field">
+                                <input id="jsEmployeeCode" class="ev-selectlike ev-readonly ev-underline" readonly />
+                                <button id="btnJsEmployeeSearch" class="btn btn-primary ee-btn ee-btn-back ee-btn-small btn-search" type="button" data-url="@Url.Action("Index", "JsEmployeeSearch", new { kind })">社員検索</button>
+                            </div>
+                        </div>
+                        <div class="ev-row">
+                            <label class="ev-label" for="jsDepartmentCode">所属コード</label>
+                            <div class="ev-field">
+                                <input id="jsDepartmentCode" class="ev-selectlike ev-readonly ev-underline" readonly />
+                            </div>
+                        </div>
+                        <div class="ev-row">
+                            <label class="ev-label" for="jsDepartmentName">所属名</label>
+                            <div class="ev-field">
+                                <input id="jsDepartmentName" class="ev-selectlike ev-readonly ev-underline" readonly />
+                            </div>
+                        </div>
+                    </div>
+                }
                 </div>
 
                 <!-- 結果エリア：左に緑のアイコン、右に結果コメント（大きめのテキストエリア） -->
@@ -389,6 +504,12 @@
     const reasonEl = document.getElementById("reason");
     const btnCompanySearch = document.getElementById("btnCompanySearch");
     const btnBackToEventSelection = document.getElementById("btnBackToEventSelection");
+    const btnWorkerSearch = document.getElementById("btnWorkerSearch");
+    const btnJsEmployeeSearch = document.getElementById("btnJsEmployeeSearch");
+    const registerButton = document.getElementById("btnTempRegister");
+    const jsEmployeeCodeEl = document.getElementById("jsEmployeeCode");
+    const jsDepartmentCodeEl = document.getElementById("jsDepartmentCode");
+    const jsDepartmentNameEl = document.getElementById("jsDepartmentName");
 
     const logArea = document.getElementById("logArea");
     const lastCode = document.getElementById("lastCode");
@@ -399,20 +520,37 @@
     const kind = "@kind";
     const kaisaiCd = "@kaisaiCd";
     const evKaisaiCd = "@kaisaiCd";
+    const isVocationalTraining = @(Context.Session.GetString("EVENT_KBN") == "10" ? "true" : "false");
+    const isEducationTraining = @(Context.Session.GetString("EVENT_KBN") == "11" ? "true" : "false");
     const serverStart = new Date("@serverNow.ToString("yyyy-MM-ddTHH:mm:ss")");
     const clientStart = Date.now();
 
     //追加 2026.02.20 Takada start:作業員検索からのデータ保持
     const selectedEmployeeCd = "@selectedEmployeeCd";
     const selectedCooperateCd = "@selected";
+    const selectedJsEmployeeCd = "@selectedJsEmployeeCd";
     //追加 2026.02.20 Takada end  ;作業員検索からのデータ保持
 
     let editingTemp = false;
-    let currentQrPrefix = null; // '1' or '2' when set by QR scan
+    let currentQrPrefix = null;
+    let tempQrKaisaiCd = null;
+    let lookupPending = false;
+    let registering = false;
 
     const formStateKey = "TempInputFormState";
 
     function saveFormState() {
+        if (jsEmployeeCodeEl?.value) {
+            if (currentQrPrefix === "2" && tempWorkerId?.value && tempQrKaisaiCd) {
+                sessionStorage.setItem(formStateKey, JSON.stringify({
+                    tempWorkerId: tempWorkerId.value, currentQrPrefix, tempQrKaisaiCd, kaisaiCd, kind
+                }));
+            } else {
+                sessionStorage.removeItem(formStateKey);
+            }
+            return;
+        }
+
         const state = {
             tempWorkerId: tempWorkerId?.value || "",
             companyCd: companyCdEl?.value || "",
@@ -433,7 +571,10 @@
             resultIconAlt: resultIcon?.getAttribute("alt") || "",
             resultIconVisible: !!(resultIcon && resultIcon.style.visibility !== "hidden" && resultIcon.style.visibility !== ""),
             isLocked: !!(workerFamilyKanaEl && workerFamilyKanaEl.readOnly),
-            currentQrPrefix
+            currentQrPrefix,
+            tempQrKaisaiCd,
+            kaisaiCd,
+            kind
         };
         sessionStorage.setItem(formStateKey, JSON.stringify(state));
     }
@@ -446,6 +587,11 @@
         }
         try {
             const state = JSON.parse(payload);
+            if (state.kaisaiCd !== kaisaiCd || state.kind !== kind) {
+                sessionStorage.removeItem(formStateKey);
+                setInputLock(false);
+                return;
+            }
             if (tempWorkerId) tempWorkerId.value = state.tempWorkerId || "";
             if (companyCdEl) companyCdEl.value = state.companyCd || "";
             if (companyKanaEl) companyKanaEl.value = state.companyKana || "";
@@ -457,7 +603,7 @@
             if (birthDateEl) birthDateEl.value = state.birthDate || "";
             if (entryRecordEl) entryRecordEl.value = state.entryRecord || "";
             if (exitRecordEl) exitRecordEl.value = state.exitRecord || "";
-            if (reasonEl) reasonEl.value = state.reason || "";
+            setReason(state.reason);
             if (input) input.value = state.workerId || "";
             if (excludeDateEl) excludeDateEl.value = state.excludeDate || "";
             if (logArea) logArea.value = state.logArea || "";
@@ -476,6 +622,7 @@
                 setInputLock(false);
             }
             currentQrPrefix = state.currentQrPrefix || currentQrPrefix;
+            tempQrKaisaiCd = state.tempQrKaisaiCd || null;
         }
         catch {
             sessionStorage.removeItem(formStateKey);
@@ -500,11 +647,22 @@
             btnCompanySearch.disabled = isLocked;
             btnCompanySearch.classList.toggle("btn-disabled", isLocked);
         }
+
+        const registrationForm = document.getElementById("tempRegistrationForm");
+        if (registrationForm) {
+            registrationForm.dataset.registrationTarget = jsEmployeeCodeEl?.value.trim()
+                ? "employee"
+                : (!jsEmployeeCodeEl || input?.value.trim() || tempWorkerId?.value.trim() ? "worker" : "");
+        }
     }
 
     function clearLookupFields(preserveTemp = false) {
+        if (jsEmployeeCodeEl) jsEmployeeCodeEl.value = "";
+        if (jsDepartmentCodeEl) jsDepartmentCodeEl.value = "";
+        if (jsDepartmentNameEl) jsDepartmentNameEl.value = "";
         if (!preserveTemp) {
             if (tempWorkerId) tempWorkerId.value = "";
+            tempQrKaisaiCd = null;
         }
         if (companyCdEl) companyCdEl.value = "";
         if (companyKanaEl) companyKanaEl.value = "";
@@ -517,7 +675,51 @@
         if (excludeDateEl) excludeDateEl.value = "";
         if (entryRecordEl) entryRecordEl.value = "";
         if (exitRecordEl) exitRecordEl.value = "";
-        if (reasonEl) reasonEl.value = "";
+        setReason();
+    }
+
+    function setReason(value) {
+        if (!reasonEl) return;
+        const options = Array.from(reasonEl.options);
+        reasonEl.value = value && options.some(o => o.value === value)
+            ? value
+            : (options.find(o => o.defaultSelected)?.value ?? "");
+    }
+
+    function updateRegisterAvailability() {
+        if (registerButton) registerButton.disabled = lookupPending || registering;
+        if (btnWorkerSearch) btnWorkerSearch.disabled = lookupPending || registering;
+        if (btnJsEmployeeSearch) btnJsEmployeeSearch.disabled = lookupPending || registering;
+    }
+
+    function showJsEmployee(data) {
+        sessionStorage.removeItem(formStateKey);
+        const keepTempId = isEducationTraining && currentQrPrefix === "2" && !!tempQrKaisaiCd && !!tempWorkerId?.value
+            && (kind === "IN" || data.tempId === tempWorkerId.value);
+        clearLookupFields(keepTempId);
+        currentQrPrefix = keepTempId ? "2" : "3";
+        if (input) input.value = "";
+        jsEmployeeCodeEl.value = data.code ?? "";
+        jsDepartmentCodeEl.value = data.departmentCode ?? "";
+        jsDepartmentNameEl.value = data.departmentName ?? "";
+        if (workerFamilyKanaEl) workerFamilyKanaEl.value = data.workerFamilyKana ?? "";
+        if (workerFirstKanaEl) workerFirstKanaEl.value = data.workerFirstKana ?? "";
+        if (workerFamilyNameEl) workerFamilyNameEl.value = data.workerFamilyName ?? "";
+        if (workerFirstNameEl) workerFirstNameEl.value = data.workerFirstName ?? "";
+        setInputLock(true);
+
+        const formatRecordTime = time => time?.length === 4 ? `${time.slice(0, 2)}:${time.slice(2, 4)}` : (time ?? "");
+        if (!keepTempId || data.tempId === tempWorkerId.value) {
+            if (entryRecordEl) entryRecordEl.value = formatRecordTime(data.entryTime);
+            if (exitRecordEl) exitRecordEl.value = formatRecordTime(data.exitTime);
+            setReason(data.reason);
+        }
+
+        const name = [data.workerFamilyName, data.workerFirstName].filter(Boolean).join(" ");
+        showReadResult(data.code, name, formatRecordTime(data.entryTime || data.exitTime));
+        setIcon("OK");
+        playBeep("OK");
+        appendLog(`${data.code} ${name} 取得OK`);
     }
 
     function appendLog(line) {
@@ -820,15 +1022,25 @@
         if (parts.length < 2) return { ok: false, reason: "invalid-parts", original: s };
 
         const prefix = parts[0];
-        if (prefix !== "1" && prefix !== "2") return { ok: false, reason: "invalid-prefix", original: s };
+        if (prefix !== "1" && prefix !== "2" && prefix !== "3") return { ok: false, reason: "invalid-prefix", original: s };
 
-        if (prefix === "1") {
-            if (parts.length !== 2) return { ok: false, reason: "invalid-parts-1", original: s };
-            return { ok: true, type: "1", worker: parts[1], overrideKaisai: null, original: s };
+        if (prefix === "1" || prefix === "3") {
+            if (parts.length !== 2) return { ok: false, reason: "invalid-parts", original: s };
+            return { ok: true, type: prefix, worker: parts[1], overrideKaisai: null, original: s };
         }
 
-        if (parts.length < 3) return { ok: false, reason: "invalid-parts-2", original: s };
+        if (parts.length < 3 || (isEducationTraining && kind === "IN" && (!parts[1] || !parts[2]))) return { ok: false, reason: "invalid-parts-2", original: s };
         return { ok: true, type: "2", worker: parts[1], overrideKaisai: parts[2], original: s };
+    }
+
+    async function logQrRead(workerCd) {
+        try {
+            await fetch('@Url.Action("TempQrReadLog", "Scan")', {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ kind: kind, workerCd: workerCd || "" })
+            });
+        } catch (ex) { }
     }
 
     if (qrInput) {
@@ -840,19 +1052,13 @@
 
             // 正規化してから parse
             const raw = normalizeQrRaw(qrInput.value || "");
-            if (!raw) return;
+            qrInput.value = "";
+            if (!raw || lookupPending || registering) return;
 
             const parsed = parseQrString(raw);
 
-            try {
-                await fetch('@Url.Action("TempQrReadLog", "Scan")', {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ kind: kind, workerCd: parsed.worker || "" })
-                });
-            } catch (ex) { }
-
             if (!parsed.ok) {
+                void logQrRead(parsed.worker);
                 setIcon("NG");
                 playBeep("NG");
                 const msg = parsed.reason === "no-comma" ? "QR形式不正（, が必要です）" :
@@ -865,11 +1071,12 @@
                 return;
             }
 
-            if (parsed.type === "2") {
+            if (parsed.type === "2" && !isVocationalTraining) {
                 const qrKaisai = parsed.overrideKaisai || "";
                 const isSessionTemp = evKaisaiCd && evKaisaiCd.startsWith && evKaisaiCd.startsWith("Z");
                 // セッションが臨時イベント（KAISAI_CD が 'Z' で始まる）なら照合をスキップ
                 if (!isSessionTemp && qrKaisai !== evKaisaiCd) {
+                    void logQrRead(parsed.worker);
                     setIcon("NG");
                     playBeep("NG");
                     appendLog(`${parsed.original} 仮QRの開催コードが表示中の開催コードと一致しません （QR:${qrKaisai} != ${evKaisaiCd}）`);
@@ -880,10 +1087,12 @@
             }
 
             const workerForLookup = parsed.worker || parsed.original;
-            // remember prefix for later (TempRecord)
-            currentQrPrefix = parsed.type;
+            lookupPending = true;
+            updateRegisterAvailability();
 
             try {
+                await logQrRead(parsed.worker);
+
                 const res = await fetch('@Url.Action("Lookup", "Scan")', {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -902,13 +1111,38 @@
                     return;
                 }
 
+                if (parsed.type === "3") {
+                    showJsEmployee(data);
+                    return;
+                }
+
                 sessionStorage.removeItem(formStateKey);
                 clearLookupFields();
+                currentQrPrefix = parsed.type;
+
+                if (parsed.type === "2" && data.tempId) {
+                    if (!isEducationTraining || !parsed.overrideKaisai) {
+                        if (input) input.value = "";
+                        const message = isEducationTraining ? "仮QRの開催コードを確認してください。"
+                            : "社員に紐づいた仮QRは教育訓練でのみ使用できます。";
+                        setInputLock(false);
+                        setIcon("NG");
+                        playBeep("NG");
+                        appendLog(`${data.tempId} ${message}`);
+                        showReadResult(data.tempId, message, "");
+                        return;
+                    }
+                    tempQrKaisaiCd = parsed.overrideKaisai;
+                    tempWorkerId.value = data.tempId;
+                    showJsEmployee(data);
+                    return;
+                }
 
                  if (parsed.type === "2") {
                      // 仮QR読み取り時：TT02 の EmployeeCd は仮作業員ID（画面の仮作業員ID欄）に入る
                      // もし既存レコードの TempEmployeeCd に実作業員IDが入っている場合は作業員ID欄に表示する
                      if (tempWorkerId) tempWorkerId.value = data.code ?? workerForLookup;
+                     tempQrKaisaiCd = parsed.overrideKaisai;
                      if (input) input.value = data.tempEmployeeCd ? data.tempEmployeeCd : "";
                  } else {
                      if (input) input.value = data.tempEmployeeCd ? data.tempEmployeeCd : (data.code ?? workerForLookup);
@@ -950,10 +1184,7 @@
                     if (xt && exitRecordEl) {
                         exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
                     }
-                    if (reasonEl) {
-                        const reason = data.reason || "";
-                        reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
-                    }
+                    setReason(data.reason);
                 } catch (ex) {}
 
                 const displayName = (data.workerFamilyName || "") + (data.workerFirstName ? (" " + data.workerFirstName) : "") || (data.workerName ?? (data.workerKana ?? ""));
@@ -976,13 +1207,17 @@
                 appendLog(`ERR ${ex}`);
                 showReadResult(raw, "エラー", "");
                 if (qrInput) { qrInput.value = ""; }
+            } finally {
+                lookupPending = false;
+                updateRegisterAvailability();
             }
         });
     }
 
-    const registerButton = document.getElementById("btnTempRegister");
     if (registerButton) {
         registerButton.addEventListener("click", async () => {
+            if (registerButton.disabled) return;
+
             const companyCd = (companyCdEl?.value || "").trim();
             const companyKana = (companyKanaEl?.value || "").trim();
             const companyName = (companyNameEl?.value || "").trim();
@@ -1003,21 +1238,28 @@
             const reason = (reasonEl?.value || "").trim();
             const suppliedWorkerId = (input?.value || "").trim();
             const suppliedTempId = (tempWorkerId?.value || "").trim();
+            const jsEmployeeCd = (jsEmployeeCodeEl?.value || "").trim();
+            const hasWorkerId = !!(suppliedWorkerId || suppliedTempId);
 
-            // 事由は常に必須
-            const reasonRequired = true;
-
-            if ((suppliedWorkerId === "" && suppliedTempId === "") || !workerKana || !companyCd || !birthDateRaw || !reason) {
-                alert("作業員ID・協力会社コード・作業員名カナ・生年月日・事由は必須です。");
+            if (jsEmployeeCd && suppliedWorkerId) {
+                alert("社員と作業員は同時に登録できません。");
                 return;
             }
 
-            if (!isValidBirthDate(birthDateRaw)) {
+            if (!workerName || !workerKana || !reason || (!jsEmployeeCd && (!hasWorkerId || !companyCd))) {
+                alert(jsEmployeeCd
+                    ? "社員コード・氏名・氏名カナ・事由は必須です。"
+                    : "作業員ID・協力会社コード・氏名・氏名カナ・事由は必須です。");
+                return;
+            }
+
+            if (!jsEmployeeCd && birthDateRaw && !isValidBirthDate(birthDateRaw)) {
                 alert("生年月日が不正です。");
                 return;
             }
 
-            registerButton.disabled = true;
+            registering = true;
+            updateRegisterAvailability();
 
             try {
                 const payload = {
@@ -1027,8 +1269,10 @@
                     workerName: workerName,
                     workerKana: workerKana,
                     workerCd: suppliedWorkerId || "",
+                    jsEmployeeCd: jsEmployeeCd,
                     tempEmployeeCd: suppliedTempId || "",
                     qrPrefix: currentQrPrefix,
+                    tempQrKaisaiCd: tempQrKaisaiCd,
                     birthDate: birthDate,
                     excludeDate: excludeDate,
                     entryRecord: entryRecord,
@@ -1055,20 +1299,8 @@
 
                 if (data.ok) {
                     try {
-                        companyCdEl.value = "";
-                        companyKanaEl.value = "";
-                        companyNameEl.value = "";
-                        workerFamilyKanaEl.value = "";
-                        workerFirstKanaEl.value = "";
-                        workerFamilyNameEl.value = "";
-                        workerFirstNameEl.value = "";
-                        birthDateEl.value = "";
-                        excludeDateEl.value = "";
-                        entryRecordEl.value = "";
-                        if (exitRecordEl) exitRecordEl.value = "";
-                        reasonEl.value = "";
+                        clearLookupFields();
                         if (input) input.value = "";
-                        if (tempWorkerId) tempWorkerId.value = "";
                         currentQrPrefix = null;
                         setInputLock(false);
                         sessionStorage.removeItem(formStateKey);
@@ -1081,7 +1313,8 @@
                 playBeep("NG");
                 appendLog(`ERR ${ex}`);
             } finally {
-                registerButton.disabled = false;
+                registering = false;
+                updateRegisterAvailability();
                 focusQrScanInput();
             }
         });
@@ -1105,6 +1338,34 @@
         restoreFormState();
         if (qrInput && typeof qrInput.focus === "function") {
             try { qrInput.focus(); } catch (e) {}
+        }
+        if (selectedJsEmployeeCd && jsEmployeeCodeEl) {
+            lookupPending = true;
+            updateRegisterAvailability();
+            try {
+                const res = await fetch('@Url.Action("Lookup", "Scan")', {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ code: selectedJsEmployeeCd, prefix: "3" })
+                });
+                const data = await res.json();
+                if (data?.ok === true) {
+                    showJsEmployee(data);
+                } else {
+                    setIcon("NG");
+                    playBeep("NG");
+                    const message = data?.message ?? "社員情報を取得できませんでした。";
+                    showReadResult(selectedJsEmployeeCd, message, "");
+                    appendLog(`${selectedJsEmployeeCd} ${message}`);
+                }
+            } catch (ex) {
+                setIcon("NG");
+                appendLog("社員情報を取得できませんでした。");
+            } finally {
+                lookupPending = false;
+                updateRegisterAvailability();
+            }
+            return;
         }
         if (selectedCooperateCd) {
             try {
@@ -1166,10 +1427,7 @@
                 const xt = data.exitTime || "";
                 if (et && entryRecordEl) entryRecordEl.value = (et.length >= 4) ? (et.slice(0,2) + ":" + et.slice(2,4)) : et;
                 if (xt && exitRecordEl) exitRecordEl.value = (xt.length >= 4) ? (xt.slice(0,2) + ":" + xt.slice(2,4)) : xt;
-                if (reasonEl) {
-                    const reason = data.reason || "";
-                    reasonEl.value = Array.from(reasonEl.options).some(o => o.value === reason) ? reason : "";
-                }
+                setReason(data.reason);
             } catch (ex) {}
 
             const displayName =
@@ -1193,12 +1451,18 @@
         }
     });
 
-    const btnWorkerSearch = document.getElementById("btnWorkerSearch");
     if (btnWorkerSearch) {
         btnWorkerSearch.addEventListener("click", function () {
             saveFormState();
             window.location.href =
                 '@Url.Action("Index", "EmployeeSearch", new { returnUrl = Url.Action("TempInput", "Scan", new { kind = kind }) })';
+        });
+    }
+
+    if (btnJsEmployeeSearch) {
+        btnJsEmployeeSearch.addEventListener("click", function () {
+            saveFormState();
+            window.location.href = btnJsEmployeeSearch.dataset.url;
         });
     }
 
@@ -1223,6 +1487,9 @@
         companyCdEl,
         companyKanaEl,
         companyNameEl,
+        jsEmployeeCodeEl,
+        jsDepartmentCodeEl,
+        jsDepartmentNameEl,
         excludeDateEl,
         workerFamilyKanaEl,
         workerFirstKanaEl,

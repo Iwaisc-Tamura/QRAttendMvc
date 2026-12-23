@@ -1,6 +1,6 @@
 @{
     Layout = null;
-    ViewData["Title"] = "協力会社入退場記録システム";
+    ViewData["Title"] = "入退場記録システムメニュー";
     var debugError = Context?.Session?.GetString("DEBUG_LOGIN_ERROR");
     var hasDebugError = !string.IsNullOrWhiteSpace(debugError);
 }
@@ -28,7 +28,7 @@
             <!-- 上段：緑帯（タイトル中央） -->
             <header class="home-topbar bg-success text-white">
                 <div class="home-topbar-title">
-                    協力会社入退場記録システムメニュー
+                    @ViewData["Title"]
                 </div>
             </header>
 
@@ -93,7 +93,10 @@
             <!-- 白いメイン領域（中央配置） -->
             <main class="home-main">
                 <div class="home-main-inner">
-                    <h2 class="fw-bold home-main-title">入退場記録メインメニュー</h2>
+                    @if (ViewData["Subtitle"] is string subtitle)
+                    {
+                        <h2 class="fw-bold home-main-title">@subtitle</h2>
+                    }
 
                     @if (hasDebugError)
                     {

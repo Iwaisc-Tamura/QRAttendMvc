@@ -15,6 +15,7 @@ namespace QRAttendMvc.Controllers
         private readonly AppDbContext _db;
 
         private const string SessionKeyCurrentKaisaiCd = "CurrentKaisaiCd";
+        private const string SessionKeyEventKbn = "EVENT_KBN";
 
         /* 追加 2026.02.16 Takada */
         private const string SessionKeyEventDate = "SelectedEventDate";
@@ -29,6 +30,31 @@ namespace QRAttendMvc.Controllers
                 : base(logService)
         {
             _db = db;
+        }
+
+        private IQueryable<Gt01KaisaiEvent> GetSelectableEvents()
+        {
+            var branchCd = HttpContext.Session.GetString("BRANCH_CD");
+            var eventKbn = HttpContext.Session.GetString(SessionKeyEventKbn);
+
+            if (eventKbn is not ("01" or "10" or "11"))
+                return _db.KaisaiEvents.Where(e => false);
+
+            var events = _db.KaisaiEvents.Where(e => e.EventKbn == eventKbn && e.KaisaiYmd != null);
+            return eventKbn == "01" ? events.Where(e => e.BranchCd == branchCd) : events;
+        }
+
+        private void ClearCurrentEvent()
+        {
+            var session = HttpContext.Session;
+            session.Remove(SessionKeyCurrentKaisaiCd);
+            session.Remove(SessionKeyEventDate);
+            session.Remove(SessionKeyKubun);
+            session.Remove(SessionKeyKyoten);
+            session.Remove(SessionKeyPlace);
+            session.Remove(SessionKeyStartTime);
+            session.Remove(SessionKeyEndTime);
+            session.Remove(SessionKeyUketsuke);
         }
 
         /// <summary>
@@ -56,21 +82,29 @@ namespace QRAttendMvc.Controllers
                 : "XXXXXX-YYYYY";
 
             var today = DateTime.Today;
+            var isTraining = HttpContext.Session.GetString(SessionKeyEventKbn) is "10" or "11";
+            ViewBag.IsTraining = isTraining;
 
-            var events = (await _db.KaisaiEvents
-                    .Where(e => e.BranchCd == userBranch && e.KaisaiYmd != null)
-                    .OrderBy(e => e.EventCd)
-                    .ThenBy(e => e.StartTime)
-                    .ToListAsync())
+            var selectableEvents = GetSelectableEvents();
+            var orderedEvents = isTraining
+                ? selectableEvents.OrderBy(e => e.KaisaiCd)
+                : selectableEvents.OrderBy(e => e.EventCd).ThenBy(e => e.StartTime);
+            var events = (await orderedEvents.ToListAsync())
                 .Where(e => TryParseKaisaiDate(e.KaisaiYmd!, out var d) && d.Date == today)
                 .ToList();
+
+            var currentKaisaiCd = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd);
+            if (!events.Any(e => e.KaisaiCd == currentKaisaiCd))
+                ClearCurrentEvent();
 
             // 0件
             if (events.Count == 0)
             {
                 ViewData["BusinessMessage"] =
                     "本日、該当する開催イベントがありません。\n" +
-                    "支店コード・開催日・イベント登録状況をご確認ください。";
+                    (isTraining
+                        ? "開催日・起動時のイベント区分・イベント登録状況をご確認ください。"
+                        : "支店コード・開催日・起動時のイベント区分・イベント登録状況をご確認ください。");
                 ViewBag.PreloadedEvents = Array.Empty<object>();
 
                 // A01（画面アクセス）：未確定なので EVENT_CD=null
@@ -85,22 +119,21 @@ namespace QRAttendMvc.Controllers
                 return View();
             }
 
-            // ★ 当日の「最後に選んだ開催コード（KAISAI_CD）」を TT01_TARGET_EVENT から取得
-            var todayKey = DateTime.Today.ToString("yyyyMMdd");
-
-            var latestTargetToday = await _db.TargetEvents
-                .Where(x => x.BranchCd == userBranch
-                         && x.SelectYmdTime != null
-                         && x.SelectYmdTime.Substring(0, 8) == todayKey)
-                .OrderByDescending(x => x.SelectYmdTime)
-                .FirstOrDefaultAsync();
-
-            // TT01は KaisaiCd（開催コード）を持つので、events から一致イベントを探す
-            Gt01KaisaiEvent? defaultEv = null;
-            if (!string.IsNullOrWhiteSpace(latestTargetToday?.KaisaiCd))
+            Gt01KaisaiEvent? defaultEv = events[0];
+            if (!isTraining)
             {
-                var kaisaiCd = latestTargetToday!.KaisaiCd.Trim();
-                defaultEv = events.FirstOrDefault(e => (e.KaisaiCd ?? "").Trim() == kaisaiCd);
+                var todayKey = today.ToString("yyyyMMdd");
+                var latestTargetToday = await _db.TargetEvents
+                    .Where(x => x.BranchCd == userBranch
+                             && x.SelectYmdTime != null
+                             && x.SelectYmdTime.Substring(0, 8) == todayKey)
+                    .OrderByDescending(x => x.SelectYmdTime)
+                    .FirstOrDefaultAsync();
+
+                var kaisaiCd = latestTargetToday?.KaisaiCd?.Trim();
+                defaultEv = string.IsNullOrWhiteSpace(kaisaiCd)
+                    ? null
+                    : events.FirstOrDefault(e => (e.KaisaiCd ?? "").Trim() == kaisaiCd);
             }
 
             // 1件なら自動確定
@@ -147,7 +180,9 @@ namespace QRAttendMvc.Controllers
             if (defaultEv != null)
             {
                 await SetCurrentEventAsync(defaultEv);
-                ViewBag.DefaultKaisaiCd = (defaultEv.EventCd ?? "").Trim(); // 画面は区分(EventCd)を選択済みに見せる
+                ViewBag.DefaultKaisaiCd = isTraining ? defaultEv.KaisaiCd : (defaultEv.EventCd ?? "").Trim();
+                if (isTraining)
+                    ViewBag.Selected = ToDetailVm(defaultEv);
 
                 // A01：EVENT_CD=KaisaiCd
                 await _logService.ActionLogSaveAsync(
@@ -179,11 +214,9 @@ namespace QRAttendMvc.Controllers
         [HttpGet]
         public IActionResult GetDivisions()
         {
-            var userBranch = HttpContext.Session.GetString("BRANCH_CD") ?? string.Empty;
             var today = DateTime.Today;
 
-            var list = _db.KaisaiEvents
-                .Where(e => e.BranchCd == userBranch && e.KaisaiYmd != null)
+            var list = GetSelectableEvents()
                 .AsEnumerable()
                 .Where(e => TryParseKaisaiDate(e.KaisaiYmd!, out var d) && d.Date == today)
                 .Select(e => new { divisionCode = e.EventCd, divisionName = e.EventName })
@@ -201,11 +234,10 @@ namespace QRAttendMvc.Controllers
         [HttpGet]
         public IActionResult GetStartTimes(string divisionCode)
         {
-            var userBranch = HttpContext.Session.GetString("BRANCH_CD") ?? string.Empty;
             var today = DateTime.Today;
 
-            var times = _db.KaisaiEvents
-                .Where(e => e.BranchCd == userBranch && e.KaisaiYmd != null && e.EventCd == divisionCode)
+            var times = GetSelectableEvents()
+                .Where(e => e.EventCd == divisionCode)
                 .AsEnumerable()
                 .Where(e => TryParseKaisaiDate(e.KaisaiYmd!, out var d) && d.Date == today)
                 .Select(e => e.StartTime)
@@ -222,18 +254,24 @@ namespace QRAttendMvc.Controllers
         /// A03ログ：EVENT_CD=確定した ev.KaisaiCd を入れる
         /// </summary>
         [HttpPost]
-        public async Task<IActionResult> Decide(string divisionCode, string startTime)
+        public async Task<IActionResult> Decide(string? divisionCode, string? startTime, string? kaisaiCd)
         {
-            var userBranch = HttpContext.Session.GetString("BRANCH_CD") ?? string.Empty;
             var today = DateTime.Today;
-            var st = NormalizeHm(startTime);
+            var candidates = GetSelectableEvents();
+            if (HttpContext.Session.GetString(SessionKeyEventKbn) is "10" or "11")
+            {
+                if (string.IsNullOrWhiteSpace(kaisaiCd))
+                    return NotFound("該当するイベントが存在しません。");
 
-            var ev = (await _db.KaisaiEvents
-                    .Where(e => e.BranchCd == userBranch
-                             && e.KaisaiYmd != null
-                             && e.EventCd == divisionCode
-                             && (e.StartTime ?? "") == st)
-                    .ToListAsync())
+                candidates = candidates.Where(e => e.KaisaiCd == kaisaiCd);
+            }
+            else
+            {
+                var st = NormalizeHm(startTime);
+                candidates = candidates.Where(e => e.EventCd == divisionCode && (e.StartTime ?? "") == st);
+            }
+
+            var ev = (await candidates.ToListAsync())
                 .FirstOrDefault(e => TryParseKaisaiDate(e.KaisaiYmd!, out var d) && d.Date == today);
 
             if (ev == null)
@@ -252,7 +290,7 @@ namespace QRAttendMvc.Controllers
         {
             var kaisaiCd = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd);
 
-            if (string.IsNullOrEmpty(kaisaiCd))
+            if (string.IsNullOrEmpty(kaisaiCd) || !await GetSelectableEvents().AnyAsync(e => e.KaisaiCd == kaisaiCd))
             {
                 TempData["Error"] = "イベントが確定していません。";
                 return RedirectToAction("Index");
@@ -275,7 +313,7 @@ namespace QRAttendMvc.Controllers
         {
             var kaisaiCd = HttpContext.Session.GetString(SessionKeyCurrentKaisaiCd);
 
-            if (string.IsNullOrEmpty(kaisaiCd))
+            if (string.IsNullOrEmpty(kaisaiCd) || !await GetSelectableEvents().AnyAsync(e => e.KaisaiCd == kaisaiCd))
             {
                 TempData["Error"] = "イベントが確定していません。";
                 return RedirectToAction("Index");
@@ -445,6 +483,12 @@ namespace QRAttendMvc.Controllers
                 || string.IsNullOrWhiteSpace(req.StartTime) || string.IsNullOrWhiteSpace(req.EndTime) || string.IsNullOrWhiteSpace(req.ReceptionTime))
                 return BadRequest(new { ok = false, message = "必須パラメータが不足しています。（イベント名・受講場所・開始時刻・終了時刻・受付開始時刻が必要です）" });
 
+            var eventKbn = HttpContext.Session.GetString(SessionKeyEventKbn);
+            if (eventKbn is not ("01" or "10" or "11"))
+            {
+                return BadRequest(new { ok = false, message = "イベント区分が未設定または不正です。起動URLから入り直してください。" });
+            }
+
             // イベント日（画面右上の日付）を優先して取得。未指定ならサーバ日付を使用。
             DateTime eventDate;
             if (!string.IsNullOrWhiteSpace(req.EventDate))
@@ -527,7 +571,7 @@ namespace QRAttendMvc.Controllers
             var evRow = new Gt01KaisaiEvent
             {
                 KaisaiCd = kaisaiCd,
-                EventKbn = "01",
+                EventKbn = eventKbn,
                 PartnerCd = "101",
                 EventCd = eventCd,
                 EventName = req.EventName ?? "",

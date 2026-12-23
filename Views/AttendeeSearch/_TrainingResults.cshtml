@@ -1,0 +1,40 @@
+@model IEnumerable<QRAttendMvc.Models.AttendeeSearchRow>
+@{
+    var columns = AttendeeSearchRow.TrainingColumns;
+    var query = Context.Request.Query;
+    var sort = query["sort"].ToString();
+    var descending = string.Equals(query["dir"].ToString(), "desc", StringComparison.OrdinalIgnoreCase);
+}
+
+<section class="as-tablewrap as-training-tablewrap" tabindex="0" aria-label="åPó˚éÛçuÇÃåüçıåãâ ">
+    <table class="as-table as-training-table">
+        <thead>
+            <tr>
+                @foreach (var column in columns)
+                {
+                    var active = string.Equals(sort, column.Key, StringComparison.OrdinalIgnoreCase);
+                    var route = query.ToDictionary(k => k.Key, v => v.Value.ToString());
+                    route["sort"] = column.Key;
+                    route["dir"] = active && !descending ? "desc" : "asc";
+                    route["searched"] = "true";
+                    route.Remove("isSearchButton");
+                    <th scope="col">
+                        <a asp-action="Index" asp-all-route-data="route">@column.Header@(active ? (descending ? " Å•" : " Å£") : "")</a>
+                    </th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model)
+            {
+                <tr>
+                    @foreach (var column in columns)
+                    {
+                        var value = column.Value(row);
+                        <td title="@value">@value</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>

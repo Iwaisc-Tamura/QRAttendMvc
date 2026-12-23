@@ -14,8 +14,10 @@ namespace QRAttendMvc.Models
         // =========================
 
         public DbSet<Gt01KaisaiEvent> KaisaiEvents => Set<Gt01KaisaiEvent>();
+        public DbSet<Gt02EventParticipant> EventParticipants => Set<Gt02EventParticipant>();
         public DbSet<Gm01Employee> Employees => Set<Gm01Employee>();
         public DbSet<Gm02Cooperate> Cooperates => Set<Gm02Cooperate>();
+        public DbSet<Gm06JsEmployee> JsEmployees => Set<Gm06JsEmployee>();
         public DbSet<Tt02EntryExit> EntryExitLogs => Set<Tt02EntryExit>();
         public DbSet<TargetEvent> TargetEvents => Set<TargetEvent>();
         public DbSet<Tx01Log> OperationLogs => Set<Tx01Log>();
@@ -28,6 +30,19 @@ namespace QRAttendMvc.Models
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Gt02EventParticipant>(e =>
+            {
+                e.ToTable("GT02_EVENT_PARTICIPANT", "dbo");
+                e.HasKey(x => new { x.KaisaiCd, x.TrainingKbn, x.TrainingId });
+                e.Property(x => x.KaisaiCd).HasColumnName("KAISAI_CD").HasColumnType("char(10)");
+                e.Property(x => x.TrainingKbn).HasColumnName("TRAINING_KBN").HasColumnType("char(2)");
+                e.Property(x => x.TrainingId).HasColumnName("TRAINING_ID").HasColumnType("varchar(10)");
+                e.Property(x => x.CooperateCd).HasColumnName("COOPERATE_CD").HasColumnType("char(10)");
+                e.Property(x => x.CompanyName).HasColumnName("COMPANY_NAME");
+                e.Property(x => x.FamilyName).HasColumnName("FAMILY_NAME");
+                e.Property(x => x.FirstName).HasColumnName("FIRST_NAME");
+            });
 
             // =========================
             // GT01_KAISAI_EVENT
@@ -86,6 +101,23 @@ namespace QRAttendMvc.Models
                 e.Property(x => x.CompanyNameKana).HasColumnName("COMPANY_NAME_KANA");
                 e.Property(x => x.ApplySYmd).HasColumnName("APPLY_S_YMD");
                 e.Property(x => x.ApplyEYmd).HasColumnName("APPLY_E_YMD");
+            });
+
+            // =========================
+            // GM06_JS_EMPLOYEE
+            // =========================
+            modelBuilder.Entity<Gm06JsEmployee>(e =>
+            {
+                e.ToTable("GM06_JS_EMPLOYEE");
+                e.HasKey(x => x.SyainNo);
+
+                e.Property(x => x.SyainNo).HasColumnName("SYAIN_NO").HasMaxLength(5).IsUnicode(false);
+                e.Property(x => x.FamilyName).HasColumnName("FAMILY_NAME").HasMaxLength(20);
+                e.Property(x => x.FirstName).HasColumnName("FIRST_NAME").HasMaxLength(18);
+                e.Property(x => x.FamilyNameKana).HasColumnName("FAMILY_NAME_KANA").HasMaxLength(60);
+                e.Property(x => x.FirstNameKana).HasColumnName("FIRST_NAME_KANA").HasMaxLength(60);
+                e.Property(x => x.BusyoCd).HasColumnName("BUSYO_CD").HasColumnType("char(5)");
+                e.Property(x => x.BusyoName).HasColumnName("BUSYO_NAME").HasMaxLength(60);
             });
 
             // =========================
